@@ -36,12 +36,16 @@ const { loadStore, ingestPayload, sourceLabelShort } = require('./src/store');
 const { computeDataset } = require('./src/scoring');
 const { fetchProductOffers, testConnection, getCredentials, OpenApiError } = require('./src/openapi');
 const { parseCsvProducts } = require('./src/csv');
+const { createZip, safeEntryName } = require('./src/zip');
+const { loadReviews, saveReviews, importReviews, parseReviewsCsv, listReviews, deleteReviewProduct } = require('./src/reviews');
+const { generateCaptions } = require('./src/captions');
 
 const PORT = Number(process.env.PORT) || 8787;
 const HOST = process.env.HOST || '127.0.0.1';
 
 /* ----------------------------- state ----------------------------- */
 let store = loadStore();
+let reviewsStore = loadReviews();
 let dataset = computeNow();
 
 function computeNow() {
@@ -205,6 +209,70 @@ function readTextBody(req) {
   });
 }
 
+/* ------------------- helper unduhan konten (gambar/video) ------------------- */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function stamp(d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+function slugName(s, max = 40) {
+  return String(s == null ? '' : s).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max) || 'produk';
+}
+
+async function fetchRemoteBuffer(url, { timeoutMs = 15000, maxBytes = 12 * 1024 * 1024 } = {}) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const res = await fetch(String(url), {
+      redirect: 'follow',
+      signal: ctrl.signal,
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) XtraRadar/1.1',
+        'Accept': '*/*'
+      }
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const declared = Number(res.headers.get('content-length'));
+    if (Number.isFinite(declared) && declared > maxBytes) throw new Error(`melebihi batas ukuran (${declared} B)`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) throw new Error(`melebihi batas ukuran (${buf.length} B)`);
+    if (!buf.length) throw new Error('respons kosong');
+    return { buf, contentType: (res.headers.get('content-type') || '').toLowerCase() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function extForUrl(url, contentType) {
+  const m = String(url).match(/\.(webp|jpe?g|png|gif|mp4|mov|mkv|webm)(?:[?#]|$)/i);
+  if (m) {
+    const ext = m[1].toLowerCase();
+    return ext === 'jpeg' ? 'jpg' : ext;
+  }
+  const ct = String(contentType || '');
+  if (ct.includes('webp')) return 'webp';
+  if (ct.includes('jpeg') || ct.includes('jpg')) return 'jpg';
+  if (ct.includes('png')) return 'png';
+  if (ct.includes('gif')) return 'gif';
+  if (ct.includes('mp4')) return 'mp4';
+  if (ct.includes('webm')) return 'webm';
+  if (ct.includes('quicktime')) return 'mov';
+  return ct.startsWith('image/') ? 'img' : 'bin';
+}
+
+function sendZip(res, filename, zipBuf) {
+  res.writeHead(200, {
+    'Content-Type': 'application/zip',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+    'Content-Length': zipBuf.length,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  });
+  res.end(zipBuf);
+}
+
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
   if (rel === '/' || rel === '') rel = '/index.html';
@@ -363,6 +431,236 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         return sendJson(res, err.code === 'BAD_PAYLOAD' ? 400 : 500, { ok: false, error: err.code || 'INGEST_FAILED', message: err.message });
       }
+    }
+
+    /* ------------------- Konten: unduh gambar katalog (ZIP) ------------------- */
+    if (method === 'POST' && pathname === '/api/images/download') {
+      let body = {};
+      try { body = await readJsonBody(req); } catch (_) { body = {}; }
+      const ids = Array.isArray(body.ids) ? body.ids.map(String) : null;
+      const targets = (ids && ids.length ? dataset.items.filter((it) => ids.includes(it.id)) : dataset.items)
+        .filter((it) => it && it.imageUrl);
+      if (!targets.length) {
+        return sendJson(res, 404, {
+          ok: false,
+          error: 'NO_IMAGES',
+          message: ids
+            ? 'Produk yang diminta tidak ada di Radar 100 atau tidak punya URL gambar.'
+            : 'Belum ada produk ber-gambar di dataset saat ini. Sinkron/impor data dulu.'
+        });
+      }
+      const entries = [];
+      const manifest = ['# XtraRadar — manifest unduhan gambar katalog', `Dibuat: ${new Date().toISOString()}`, ''];
+      let ok = 0;
+      let failed = 0;
+      try {
+        for (let i = 0; i < targets.length; i++) {
+          const it = targets[i];
+          const base = `${String(it.rank || i + 1).padStart(3, '0')}_${it.id}_${slugName(it.name)}`;
+          try {
+            const { buf, contentType } = await fetchRemoteBuffer(it.imageUrl, { timeoutMs: 15000, maxBytes: 12 * 1024 * 1024 });
+            const ext = extForUrl(it.imageUrl, contentType);
+            entries.push({ name: safeEntryName(`${base}.${ext}`), data: buf });
+            ok += 1;
+            manifest.push(`OK\t${base}.${ext}\t${it.name}\tRp${it.price}\t${it.imageUrl}`);
+          } catch (err) {
+            failed += 1;
+            manifest.push(`GAGAL\t${base}\t${it.name}\t${(err && err.message) || err}\t${it.imageUrl}`);
+          }
+          if (i < targets.length - 1) await sleep(120);
+        }
+        entries.push({ name: 'MANIFEST.txt', data: Buffer.from(manifest.join('\n'), 'utf8') });
+        const zip = createZip(entries);
+        return sendZip(res, `xtra-radar-gambar-${stamp()}.zip`, zip);
+      } catch (err) {
+        return sendJson(res, 502, { ok: false, error: 'IMAGE_DOWNLOAD_FAILED', message: (err && err.message) || String(err) });
+      }
+    }
+
+    /* ------------------- Konten: ulasan (impor / daftar / hapus) ------------------- */
+    if (method === 'GET' && pathname === '/api/reviews') {
+      const items = listReviews(reviewsStore);
+      return sendJson(res, 200, {
+        ok: true,
+        items,
+        totals: {
+          products: items.length,
+          reviews: items.reduce((a, p) => a + p.reviewCount, 0),
+          videos: items.reduce((a, p) => a + p.videoCount, 0)
+        }
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/reviews/import') {
+      let body;
+      try { body = await readJsonBody(req); }
+      catch (err) { return sendJson(res, 400, { ok: false, error: err.code || 'BAD_REQUEST', message: err.message }); }
+      let result;
+      try {
+        result = importReviews(reviewsStore, body);
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: 'BAD_PAYLOAD', message: err.message || String(err) });
+      }
+      if (!result.imported && !result.products.length) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'NO_VALID_REVIEWS',
+          message: 'Tidak ada ulasan valid. Tiap produk butuh nama/id; tiap ulasan butuh teks atau URL video http(s).'
+        });
+      }
+      saveReviews(reviewsStore);
+      return sendJson(res, 200, { ok: true, ...result, items: listReviews(reviewsStore) });
+    }
+
+    if (method === 'POST' && pathname === '/api/reviews/import-csv') {
+      let text;
+      try { text = await readTextBody(req); }
+      catch (err) { return sendJson(res, err.code === 'TOO_LARGE' ? 413 : 400, { ok: false, error: err.code || 'BAD_REQUEST', message: err.message }); }
+      const parsed = parseReviewsCsv(text);
+      if (!parsed.ok) return sendJson(res, 400, { ok: false, error: parsed.error, message: parsed.message });
+      let result;
+      try {
+        result = importReviews(reviewsStore, { products: parsed.products });
+      } catch (err) {
+        return sendJson(res, 500, { ok: false, error: 'INGEST_FAILED', message: err.message || String(err) });
+      }
+      if (!result.imported) {
+        return sendJson(res, 400, { ok: false, error: 'NO_VALID_REVIEWS', message: 'Tidak ada baris ulasan valid setelah normalisasi.' });
+      }
+      saveReviews(reviewsStore);
+      return sendJson(res, 200, {
+        ok: true,
+        ...result,
+        csv: { totalRows: parsed.totalRows, delimiter: parsed.delimiter, skippedRows: parsed.skipped },
+        items: listReviews(reviewsStore)
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/reviews/delete') {
+      let body = {};
+      try { body = await readJsonBody(req); } catch (_) { body = {}; }
+      const result = deleteReviewProduct(reviewsStore, body.key, { all: !!body.all });
+      if (body.all || result.deleted) saveReviews(reviewsStore);
+      return sendJson(res, 200, { ok: true, ...result, items: listReviews(reviewsStore) });
+    }
+
+    /* ------------------- Konten: unduh video ulasan + ULASAN.txt (ZIP) ------------------- */
+    if (method === 'POST' && pathname === '/api/reviews/videos') {
+      let body = {};
+      try { body = await readJsonBody(req); } catch (_) { body = {}; }
+      const key = body.key ? String(body.key) : null;
+      const maxVideos = Math.max(1, Math.min(50, Number(body.maxVideos) > 0 ? Number(body.maxVideos) : 30));
+      const products = key ? [reviewsStore.products[key]].filter(Boolean) : Object.values(reviewsStore.products);
+      if (key && !reviewsStore.products[key]) {
+        return sendJson(res, 404, { ok: false, error: 'NOT_FOUND', message: 'Kunci ulasan tidak ditemukan.' });
+      }
+      const withVideos = [];
+      for (const p of products) {
+        for (const r of (p.reviews || [])) {
+          if (r && r.videoUrl) withVideos.push({ product: p, review: r });
+        }
+      }
+      if (!withVideos.length) {
+        return sendJson(res, 404, {
+          ok: false,
+          error: 'NO_VIDEOS',
+          message: key ? 'Produk itu tidak punya video ulasan di data impor.' : 'Belum ada video ulasan di data impor.'
+        });
+      }
+      const selected = withVideos.slice(0, maxVideos);
+      const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
+      const MAX_TOTAL_BYTES = 300 * 1024 * 1024;
+      const entries = [];
+      const manifest = [];
+      const ulasanLines = ['XTRA RADAR — KUMPULAN VIDEO & ULASAN', `Dibuat: ${new Date().toISOString()}`, ''];
+      let totalBytes = 0;
+      let okCount = 0;
+      let skipped = 0;
+      try {
+        for (let i = 0; i < selected.length; i++) {
+          const { product, review } = selected[i];
+          const base = `video_${String(i + 1).padStart(3, '0')}_${slugName(product.name, 30)}`;
+          if (totalBytes >= MAX_TOTAL_BYTES) {
+            skipped += 1;
+            manifest.push({ file: null, productKey: product.key, productName: product.name, reason: 'batas total 300 MB tercapai', videoUrl: review.videoUrl, rating: review.rating, reviewer: review.reviewer, date: review.date, text: String(review.text || '').slice(0, 200) });
+            continue;
+          }
+          try {
+            const { buf, contentType } = await fetchRemoteBuffer(review.videoUrl, { timeoutMs: 60000, maxBytes: MAX_VIDEO_BYTES });
+            const ext = extForUrl(review.videoUrl, contentType);
+            const fileName = safeEntryName(`${base}.${ext}`);
+            entries.push({ name: fileName, data: buf });
+            totalBytes += buf.length;
+            okCount += 1;
+            manifest.push({ file: fileName, productKey: product.key, productName: product.name, rating: review.rating, reviewer: review.reviewer, date: review.date, videoUrl: review.videoUrl, bytes: buf.length, text: String(review.text || '').slice(0, 500) });
+          } catch (err) {
+            skipped += 1;
+            manifest.push({ file: null, productKey: product.key, productName: product.name, reason: (err && err.message) || String(err), videoUrl: review.videoUrl, rating: review.rating, reviewer: review.reviewer, date: review.date, text: String(review.text || '').slice(0, 200) });
+          }
+          await sleep(200);
+        }
+        // ULASAN.txt: per produk, semua ulasan (termasuk yang tanpa video) + nama file videonya
+        for (const p of products) {
+          const fileByUrl = new Map();
+          for (const m of manifest) {
+            if (m.file && m.productKey === p.key && !fileByUrl.has(m.videoUrl)) fileByUrl.set(m.videoUrl, m.file);
+          }
+          ulasanLines.push(`=== PRODUK: ${p.name} (${p.key}) ===`);
+          for (const r of (p.reviews || [])) {
+            const star = Number.isFinite(Number(r.rating)) ? `⭐${r.rating}` : '⭐?';
+            const who = r.reviewer ? ` · ${r.reviewer}` : '';
+            const when = r.date ? ` · ${String(r.date).slice(0, 10)}` : '';
+            const videoTag = r.videoUrl ? ` · 🎬 ${fileByUrl.get(r.videoUrl) || '(video gagal diunduh)'}` : ' · (tanpa video)';
+            ulasanLines.push(`${star}${who}${when}${videoTag}`);
+            if (r.text) ulasanLines.push(`   Ulasan: ${r.text}`);
+          }
+          ulasanLines.push('');
+        }
+        entries.push({ name: 'ULASAN.txt', data: Buffer.from(ulasanLines.join('\n'), 'utf8') });
+        entries.push({
+          name: 'manifest.json',
+          data: Buffer.from(JSON.stringify({ generatedAt: new Date().toISOString(), downloaded: okCount, skipped, maxVideos, videos: manifest }, null, 2), 'utf8')
+        });
+        const zip = createZip(entries);
+        const keyName = key && reviewsStore.products[key] ? `-${slugName(reviewsStore.products[key].name, 30)}` : '';
+        return sendZip(res, `xtra-radar-ulasan${keyName}-${stamp()}.zip`, zip);
+      } catch (err) {
+        return sendJson(res, 502, { ok: false, error: 'VIDEO_DOWNLOAD_FAILED', message: (err && err.message) || String(err) });
+      }
+    }
+
+    /* ------------------- Konten: generator caption dari ulasan ------------------- */
+    if (method === 'POST' && pathname === '/api/reviews/captions') {
+      let body = {};
+      try { body = await readJsonBody(req); } catch (_) { body = {}; }
+      const keys = Array.isArray(body.keys) && body.keys.length ? body.keys.map(String) : Object.keys(reviewsStore.products);
+      const results = [];
+      for (const key of keys) {
+        const rp = reviewsStore.products[key];
+        if (!rp) continue;
+        const catItem = rp.productId ? dataset.items.find((it) => it.id === rp.productId) : null;
+        const cat = catItem || (rp.productId ? store.catalog[rp.productId] : null);
+        const productInfo = {
+          name: (cat && cat.name) || rp.name,
+          price: cat ? cat.price : null,
+          ratingStar: cat ? cat.ratingStar : null,
+          reviewCount: cat ? (cat.reviewCount || cat.ratingCount) : null,
+          sold: cat ? cat.sold : null,
+          category: catItem ? catItem.category : (cat ? cat.categoryHint : null),
+          productLink: (cat && (cat.longLink || cat.productLink)) || rp.link || null
+        };
+        results.push({
+          key,
+          productName: productInfo.name,
+          reviewCount: (rp.reviews || []).length,
+          videoCount: (rp.reviews || []).filter((r) => r.videoUrl).length,
+          caption: generateCaptions(productInfo, rp.reviews || [])
+        });
+      }
+      if (!results.length) {
+        return sendJson(res, 404, { ok: false, error: 'NO_REVIEWS', message: 'Tidak ada ulasan untuk kunci yang diminta. Impor ulasan dulu.' });
+      }
+      return sendJson(res, 200, { ok: true, results, generatedAt: new Date().toISOString() });
     }
 
     if (method === 'POST' && pathname === '/api/sync/openapi/test') {

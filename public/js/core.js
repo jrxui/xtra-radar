@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const TABS = ['radar', 'peluang', 'wawasan', 'sinkron'];
+  const TABS = ['radar', 'peluang', 'wawasan', 'konten', 'sinkron'];
   const LABEL_KEYS = {
     'Sedang Trending': 'trending',
     'Berpotensi Trending': 'potential',
@@ -297,7 +297,7 @@
 
     const main = $('#mainApp');
     const empty = $('#emptyState');
-    const onboarding = !dataReady && target === 'sinkron';
+    const onboarding = !dataReady && (target === 'sinkron' || target === 'konten');
     if (main) main.classList.toggle('hidden', !(dataReady || onboarding));
     if (empty) empty.classList.toggle('hidden', !(!dataReady && !onboarding));
 
@@ -474,9 +474,10 @@
     renderTopStatus();
     if (!hasData()) {
       renderEmptyState();
-      setTab(state.activeTab === 'sinkron' ? 'sinkron' : 'radar');
+      setTab(state.activeTab === 'sinkron' || state.activeTab === 'konten' ? state.activeTab : 'radar');
       if (typeof XR.renderSyncStatus === 'function') XR.renderSyncStatus();
       if (typeof XR.renderOpenApiStatus === 'function') XR.renderOpenApiStatus();
+      if (typeof XR.renderKonten === 'function') XR.renderKonten();
       return;
     }
     renderHero();
@@ -489,6 +490,7 @@
     if (typeof XR.renderWawasan === 'function') XR.renderWawasan();
     if (typeof XR.renderSyncStatus === 'function') XR.renderSyncStatus();
     if (typeof XR.renderOpenApiStatus === 'function') XR.renderOpenApiStatus();
+    if (typeof XR.renderKonten === 'function') XR.renderKonten();
     setTab(state.activeTab);
   }
 

@@ -85,9 +85,11 @@
     XR.bindRadar();
     XR.bindDrawer();
     XR.bindSync();
+    if (typeof XR.bindContent === 'function') XR.bindContent();
     bindGlobal();
     XR.showLoading();
     XR.loadSnippet();
+    if (typeof XR.loadReviews === 'function') XR.loadReviews({ quiet: true });
     try {
       await XR.loadData();
     } catch (err) {

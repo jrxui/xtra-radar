@@ -684,6 +684,41 @@ hr.sep { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
 .api-input:focus { border-color: var(--lime); box-shadow: 0 0 0 3px rgba(200, 244, 90, 0.1); }
 .api-input::placeholder { color: var(--faint); }
 
+/* Tab Konten: textarea impor ulasan + kartu caption */
+.review-textarea {
+  width: 100%; min-height: 92px; resize: vertical;
+  border-radius: 10px; border: 1px solid var(--border-strong);
+  background: #081120; color: var(--text);
+  padding: 9px 10px; font-size: 12px; line-height: 1.5;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  outline: none;
+}
+.review-textarea:focus { border-color: var(--lime); box-shadow: 0 0 0 3px rgba(200, 244, 90, 0.1); }
+.review-textarea::placeholder { color: var(--faint); }
+.hint-box summary { cursor: pointer; }
+.caption-card {
+  border: 1px solid var(--border); border-radius: 12px;
+  padding: 13px 14px; margin-top: 12px;
+  background: rgba(6, 12, 23, 0.45);
+}
+.caption-card h3 { margin: 0; font-size: 14px; }
+.caption-variant {
+  margin-top: 10px; padding: 9px 11px;
+  border: 1px dashed var(--border-strong); border-radius: 10px;
+}
+.caption-variant-head {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 8px; margin-bottom: 6px;
+}
+.caption-variant-head b {
+  font-size: 10.5px; color: var(--muted);
+  text-transform: uppercase; letter-spacing: 0.07em;
+}
+.caption-text {
+  margin: 0; white-space: pre-wrap; word-break: break-word;
+  font-family: inherit; font-size: 13px; line-height: 1.55; color: var(--text);
+}
+
 .chip-row {
   display: flex;
   flex-wrap: wrap;

@@ -36,6 +36,7 @@
         <button type="button" class="navbtn active" data-tab="radar">Radar 100</button>
         <button type="button" class="navbtn" data-tab="peluang">Peluang Trending</button>
         <button type="button" class="navbtn" data-tab="wawasan">Wawasan</button>
+        <button type="button" class="navbtn" data-tab="konten">Konten</button>
         <button type="button" class="navbtn" data-tab="sinkron">Sinkron &amp; Metode</button>
       </nav>
 
@@ -106,6 +107,7 @@
               <option value="newest">Listing terbaru</option>
             </select>
             <button type="button" class="btn btn-ghost btn-sm" id="btnResetFilter">Atur ulang filter</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnDownloadImagesRadar" title="Unduh gambar 100 produk Radar sebagai ZIP">Gambar (ZIP)</button>
           </div>
 
           <div class="chip-row" id="quickChips" role="group" aria-label="Filter label"></div>
@@ -171,7 +173,7 @@
                 <div>
                   <span class="badge badge-utama">Disarankan · Rp0</span>
                   <h2>Cara 1 — Sinkron dari dashboard Komisi XTRA</h2>
-                  <p class="panel-sub">Menarik hingga 500 kandidat langsung dari tab <strong>Komisi XTRA</strong> di dashboard Shopee Affiliate-mu, memakai sesi login yang sudah ada.</p>
+                  <p class="panel-sub">Menarik hingga 1000 kandidat langsung dari tab <strong>Komisi XTRA</strong> di dashboard Shopee Affiliate-mu, memakai sesi login yang sudah ada.</p>
                 </div>
               </div>
               <ol class="steps">
@@ -185,7 +187,7 @@
                 </li>
                 <li>
                   <span class="step-n">3</span>
-                  <div>Salin skrip di bawah, tempel ke Console, tekan <kbd>Enter</kbd>. Proses berjalan ±30–40 detik untuk 10 halaman (jeda acak ±3 detik agar aman).</div>
+                  <div>Salin skrip di bawah, tempel ke Console, tekan <kbd>Enter</kbd>. Proses berjalan ±1,5–2 menit untuk hingga 20 halaman (jeda acak ±3 detik agar aman).</div>
                 </li>
                 <li>
                   <span class="step-n">4</span>
@@ -299,6 +301,106 @@
         </div>
       </section>
 
+      <!-- ============ TAB: KONTEN ============ -->
+      <section class="tab-view hidden" id="view-konten" aria-label="Konten: gambar katalog, video ulasan, caption">
+        <div class="stack">
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Gambar katalog produk</h2>
+                <p class="panel-sub">Unduh gambar 100 produk Radar (URL dari data katalog) sebagai satu ZIP + <code>MANIFEST.txt</code>. Sumber: CDN Shopee — butuh internet.</p>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ghost" id="btnDownloadImages">⬇ Unduh Gambar Radar (ZIP)</button>
+            </div>
+            <div id="contentImagesResult" class="import-result hidden" role="status"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Impor kumpulan ulasan</h2>
+                <p class="panel-sub">Data ulasan &amp; video ulasan <b>tidak tersedia</b> di daftar penawaran dashboard maupun Open API <code>productOfferV2</code>, dan mengambilnya dari halaman produk publik berarti scraping (melanggar ketentuan Shopee). Alurnya: kumpulkan ulasan dari risetmu → impor di sini → XtraRadar mengunduh videonya (ZIP + teks ulasan) dan membuat caption.</p>
+              </div>
+            </div>
+            <details class="hint-box">
+              <summary><b>Format yang didukung</b> (klik untuk membuka)</summary>
+              <p><b>JSON</b> — tiga bentuk diterima:</p>
+              <pre class="codeblock"><code>// 1) per produk
+{ "products": [ { "name": "Tas Ransel", "id": "123456", "link": "https://s.shopee.co.id/xxx",
+  "reviews": [ { "reviewer": "budi", "rating": 5, "text": "Pengiriman cepat, barang asli",
+                 "videoUrl": "https://…/video1.mp4", "date": "2026-12-01" } ] } ] }
+
+// 2) array datar (satu baris = satu ulasan)
+[ { "product": "Tas Ransel", "rating": 5, "review": "Bagus", "video": "https://…/v1.mp4" } ]
+
+// 3) satu produk
+{ "name": "Tas Ransel", "reviews": [ … ] }</code></pre>
+              <p><b>CSV</b> — header: <code>produk</code> (wajib), <code>ulasan</code>, <code>rating</code>, <code>video</code>, <code>reviewer</code>, <code>tanggal</code>, <code>link</code>; delimiter koma/titik koma/tab terdeteksi otomatis. Contoh baris: <code>Tas Ransel;Bagus sekali;5;https://…/v1.mp4;budi;2026-12-01</code></p>
+              <p class="small-note">Catatan: URL video harus bisa diakses langsung (tanpa login). URL bertandatangan (signed) dari aplikasi Shopee bisa kedaluwarsa — selesaikan impor &amp; unduhan pada sesi yang sama. Ulasan tanpa teks tetap dihitung untuk unduhan video, tetapi caption butuh teks.</p>
+            </details>
+            <input type="file" id="reviewsFileInput" accept="application/json,.json,text/csv,.csv" class="hidden">
+            <div class="btn-row">
+              <button type="button" class="btn btn-ghost" id="btnReviewsFile">Pilih file JSON / CSV…</button>
+            </div>
+            <p class="panel-sub" style="margin-top:12px">Atau tempel JSON di sini:</p>
+            <textarea id="reviewsPaste" class="review-textarea" placeholder='{"products":[{"name":"Tas Ransel","reviews":[{"rating":5,"text":"Pengiriman cepat","videoUrl":"https://…"}]}]}' spellcheck="false"></textarea>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ghost" id="btnReviewsPaste">Impor dari teks</button>
+            </div>
+            <div id="reviewsImportResult" class="import-result hidden" role="status"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Ulasan terimpor</h2>
+                <p class="panel-sub" id="kontenReviewCount">Memuat…</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshReviews">Muat ulang</button>
+            </div>
+            <div class="table-wrap hidden" id="reviewsTableWrap">
+              <table class="radar-table">
+                <thead>
+                  <tr>
+                    <th class="col-product">Produk</th>
+                    <th>Ulasan</th>
+                    <th>⌀ Rating</th>
+                    <th>Video</th>
+                    <th>Diimpor</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="reviewsBody"></tbody>
+              </table>
+            </div>
+            <div class="table-empty" id="reviewsEmpty">
+              <strong>Belum ada ulasan.</strong>
+              <span>Impor kumpulan ulasan (JSON/CSV) di panel atas untuk mengaktifkan unduhan video &amp; generator caption.</span>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ghost" id="btnDownloadVideos">⬇ Unduh Semua Video Ulasan (ZIP)</button>
+              <button type="button" class="btn btn-ghost" id="btnCaptionAll">✨ Buat Caption Semua Produk</button>
+              <button type="button" class="btn btn-ghost" id="btnClearReviews">Hapus semua</button>
+            </div>
+            <div id="contentVideosResult" class="import-result hidden" role="status"></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2>Generator caption</h2>
+                <p class="panel-sub">Tiga gaya caption + hashtag, dirangkai heuristik dari teks ulasan yang diimpor (lokal, tanpa AI eksternal). Salin lalu poles dengan prompting-mu sendiri untuk variasi lebih kaya.</p>
+              </div>
+            </div>
+            <div id="captionsOutput">
+              <p class="small-note">Belum ada caption. Impor ulasan lalu klik tombol <b>Caption</b> pada baris produk, atau gunakan "Buat Caption Semua Produk".</p>
+            </div>
+          </section>
+        </div>
+      </section>
+
       <footer class="footer">
         <div>
           <strong>XtraRadar</strong> · alat riset lokal untuk Shopee Affiliate · <span id="footerVersion">skor v1.1</span>
@@ -327,6 +429,7 @@
   <script src="/js/insights.js"></script>
   <script src="/js/drawer.js"></script>
   <script src="/js/sync.js"></script>
+  <script src="/js/content.js"></script>
   <script src="/js/boot.js"></script>
 </body>
 </html>

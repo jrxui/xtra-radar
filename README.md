@@ -131,13 +131,40 @@ Produk dengan harga 0, komisi 0%, atau stok 0 dikeluarkan dari peringkat. `sold`
 - **Peluang Trending** — dua gelombang: kartu *Sedang Trending* (momentum terkuat) dan *Berpotensi Trending* (kandidat berikutnya), plus *Cocok Momen* musiman.
 - **Wawasan** — sebaran kategori, komposisi label, konteks musim & hitung mundur, pemimpin komisi per penjualan, serta batasan data.
 - **Sinkron & Metode** — panduan + skrip collector siap salin, status snapshot, impor JSON/CSV, status Open API (filter keyword/kategori + tes koneksi), bobot skor lengkap.
+- **Konten** — unduh gambar katalog Radar (ZIP + manifest), impor kumpulan ulasan (JSON/CSV), unduh video ulasan bersama `ULASAN.txt`, dan generator caption heuristik 3 gaya + hashtag. Tombol **Gambar (ZIP)** juga tersedia di toolbar Radar 100.
 - **Drawer detail produk** — skor & rinciannya, alasan, risiko, metrik, riwayat `sold` antar-snapshot (grafik), simulator komisi (unit/bulan), link produk/afiliasi + tombol salin.
 
 Tombol `/` memfokuskan kotak pencarian saat berada di tab Radar. Tekan `Esc` untuk menutup drawer.
 
 ---
 
-## 6. Data & endpoint lokal
+## 6. Konten — gambar katalog, video ulasan, caption
+
+Fitur di tab **Konten** (plus tombol **Gambar (ZIP)** di toolbar Radar 100).
+
+### Gambar katalog produk
+
+- **Unduh Gambar Radar (ZIP)** menarik gambar 100 produk dari URL katalog (CDN Shopee) menjadi satu ZIP: `001_<id>_<nama>.<ext>`, …, + `MANIFEST.txt` berisi status OK/GAGAL per gambar.
+- Butuh internet. Gambar yang gagal diunduh dicatat di manifest; sisanya tetap masuk ZIP.
+
+### Ulasan & video ulasan — mengapa harus diimpor?
+
+Data ulasan/video **tidak tersedia** di daftar penawaran dashboard maupun Open API `productOfferV2`. Mengambilnya dari halaman produk publik berarti scraping (melanggar ketentuan Shopee dan rapuh terhadap perubahan build), jadi XtraRadar tidak melakukannya. Alur yang didukung:
+
+1. Kumpulkan ulasan dari risetmu (manual/spreadsheet), termasuk URL video bila ada.
+2. Impor lewat tab **Konten** — JSON (per produk / array datar / satu produk) atau CSV (header: `produk`, `ulasan`, `rating`, `video`, `reviewer`, `tanggal`, `link`). Contoh format ada di panel "Impor kumpulan ulasan".
+3. **Unduh video ulasan (ZIP)** — video diunduh ke ZIP bersama `ULASAN.txt` (teks ulasan dipasangkan dengan nama file videonya, termasuk ulasan tanpa video) + `manifest.json`. Batas aman: 50 video, 100 MB/video, 300 MB total; kegagalan per video dicatat di manifest.
+4. **Generator caption** — 3 gaya (singkat & padat / bercerita / poin-poin) + hashtag, dirangkai heuristik dari teks ulasan: tema positif terdeteksi (pengiriman cepat, produk asli, harga worth it, kualitas, dst.), kutipan terbaik, dan catatan jujur dari ulasan negatif. Tanpa AI eksternal — poles hasilnya dengan prompting-mu sendiri.
+
+Catatan:
+
+- Penyimpanan ulasan terpisah di `data/reviews.json` (tidak ikut `store.json`, di-gitignore).
+- URL video harus bisa diakses langsung tanpa login; URL *signed* dari aplikasi Shopee bisa kedaluwarsa — selesaikan impor & unduhan pada sesi yang sama.
+- Caption adalah draf: selalu sunting sebelum dipublikasikan dan jangan membuat klaim yang tidak didukung ulasan nyata.
+
+---
+
+## 7. Data & endpoint lokal
 
 Server bind ke `127.0.0.1` (hanya komputer ini), default port `8787`.
 
@@ -150,14 +177,23 @@ Server bind ke `127.0.0.1` (hanya komputer ini), default port `8787`.
 | GET | `/api/sync/snippet` | Skrip collector dashboard (URL aplikasi sudah disuntikkan) |
 | POST | `/api/ingest` | Simpan payload `{ source, capturedAt, meta, products }` atau array produk |
 | POST | `/api/ingest/csv` | Simpan dari body CSV mentah (header dipetakan otomatis, id sintetis bila tanpa kolom id) |
+| POST | `/api/images/download` | ZIP gambar produk Radar (semua, atau `ids` terpilih) + `MANIFEST.txt` |
+| GET | `/api/reviews` | Daftar kumpulan ulasan yang diimpor (per produk) |
+| POST | `/api/reviews/import` | Impor ulasan JSON (blok produk / array datar / satu produk) |
+| POST | `/api/reviews/import-csv` | Impor ulasan dari body CSV mentah |
+| POST | `/api/reviews/delete` | Hapus satu kunci (`{ "key": … }`) atau semua (`{ "all": true }`) |
+| POST | `/api/reviews/videos` | ZIP video ulasan + `ULASAN.txt` + `manifest.json` (`{ key?, maxVideos? }`) |
+| POST | `/api/reviews/captions` | Generator caption heuristik dari ulasan (`{ keys? }`) |
 | POST | `/api/sync/openapi/test` | Tes koneksi + probing skema Open API (1 produk, tanpa menyimpan snapshot) |
 | POST | `/api/sync/openapi` | Sinkron via Open API (butuh kredensial `.env`; opsional `keyword`, `categoryId`, `maxProducts`) |
 
 Penyimpanan: `data/store.json` berisi `catalog` (produk ternormalisasi) dan `snapshots` (maks. 150 snapshot terakhir; tiap snapshot menyimpan metrik ringkas per produk). Hapus file ini untuk memulai dari nol. Format payload impor sama dengan yang dihasilkan collector; produk minimal butuh `id` dan `name`.
 
+Penyimpanan terpisah: `data/reviews.json` (kumpulan ulasan untuk fitur Konten) dan hasil ekspor CSV/ZIP selalu kamu simpan sendiri — aplikasi tidak mengunggahnya ke mana pun.
+
 ---
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Gejala | Solusi |
 |---|---|
@@ -169,13 +205,15 @@ Penyimpanan: `data/store.json` berisi `catalog` (produk ternormalisasi) dan `sna
 | Keyword/kategori Open API tidak berpengaruh | API kemungkinan tidak mendukung argumen tersebut — hasil sinkron menyatakan "tidak didukung API — daftar default dipakai" |
 | "Belum ada snapshot" / data tidak berubah | Setelah impor langsung pindah ke Radar 100; jika mengirim langsung, klik **Muat ulang tampilan** atau muat ulang halaman |
 | Gambar produk tidak tampil | Beberapa host gambar memblokir hotlink; kartu tetap menampilkan inisial dan seluruh data teks |
+| Unduhan gambar (Konten) gagal sebagian | CDN menolak/kedaluwarsa atau produk tanpa URL gambar — status per gambar ada di `MANIFEST.txt` dalam ZIP; coba lagi atau kurangi cakupan |
+| Unduhan video ulasan gagal | URL tidak bisa diakses publik / *signed* kedaluwarsa / melebihi 100 MB — alasan per video ada di `manifest.json`; impor ulang URL yang masih hidup |
 | Ingin mulai dari nol | Hentikan server, hapus `data/store.json`, jalankan lagi |
 | Ingin tahu apakah data sudah lengkap | Buka **Sinkron & Metode** → status menampilkan kandidat ditarik, dianalisis, snapshot, dan peringatan bila parsial |
 | Tes/sinkron Open API gagal | Klik **Tes Koneksi** dulu; lihat tabel kode diagnosa di Bagian 3 (`AUTH_ERROR` → cek App ID/Secret & jam komputer; `EMPTY` → kuota akun belum aktif) |
 
 ---
 
-## 8. Struktur folder
+## 9. Struktur folder
 
 ```
 xtra-radar/
@@ -185,6 +223,9 @@ xtra-radar/
 │  ├─ scoring.js              # Normalisasi, persentil, skor Tren/Potensi/Radar, label
 │  ├─ store.js                # Baca/tulis store.json, normalisasi produk, ingest
 │  ├─ csv.js                  # Parser CSV (delimiter otomatis, header ID/EN, id sintetis)
+│  ├─ zip.js                  # Penulis ZIP minimal (metode store, tanpa dependency)
+│  ├─ reviews.js              # Penyimpanan ulasan (data/reviews.json) + impor JSON/CSV
+│  ├─ captions.js             # Generator caption heuristik dari teks ulasan
 │  └─ openapi.js              # Klien Open API + probing skema/argumen + retry + diagnostik
 ├─ collector/
 │  └─ dashboard-sync.js       # Skrip Console untuk dashboard Komisi XTRA (list_type=7)
@@ -192,12 +233,14 @@ xtra-radar/
 │  ├─ index.html              # Kerangka UI
 │  ├─ styles.css              # Tema gelap radar (responsif)
 │  ├─ favicon.svg
-│  └─ js/                     # core, radar, insights, drawer, sync, boot (vanilla JS)
+│  └─ js/                     # core, radar, insights, drawer, sync, content, boot (vanilla JS)
 ├─ scripts/
 │  ├─ check.js                # Pemeriksaan cepat scoring + data tersimpan
 │  ├─ check-openapi.js        # Tes offline klien Open API (tanpa kredensial/jaringan)
-│  └─ check-csv.js            # Tes offline parser CSV
+│  ├─ check-csv.js            # Tes offline parser CSV
+│  └─ check-content.js        # Tes offline ZIP + caption + impor ulasan
 ├─ data/store.json            # Dibuat otomatis saat sinkron/impor
+├─ data/reviews.json          # Dibuat otomatis saat impor ulasan (Konten)
 ├─ .env.example               # Contoh kredensial Open API (opsional)
 ├─ start.bat                  # Jalankan di Windows
 └─ README.md
@@ -205,10 +248,11 @@ xtra-radar/
 
 ---
 
-## 9. Batasan & disclaimer
+## 10. Batasan & disclaimer
 
 - XtraRadar bukan produk resmi Shopee dan tidak berafiliasi dengan Shopee.
 - Skor, label, kategori, dan tanggal musim adalah heuristik internal untuk membantu riset — bukan jaminan tren, penjualan, maupun pendapatan.
 - Estimasi komisi memakai tarif “Komisi hingga” di dashboard; komisi aktual dapat lebih rendah karena pajak, biaya layanan, retur, kategori produk, atau perubahan kampanye. Selalu cek syarat & ketentuan di dashboard Shopee Affiliate.
 - Dengan 1 snapshot, momentum masih **proxy**; verifikasi selalu dengan minimal 2 snapshot.
 - Aplikasi tidak menguji produk, tidak membuat ulasan palsu, dan tidak memerlukan pembelian/iklan.
+- Caption adalah draf heuristik dari teks ulasan yang kamu impor — sunting sebelum publikasi dan jangan membuat klaim yang tidak didukung ulasan nyata. Unduhan gambar/video tunduk pada batas laju dan ketentuan host masing-masing.

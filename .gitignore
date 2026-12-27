@@ -2,6 +2,9 @@
 data/store.json
 data/store.json.tmp
 data/store.corrupt.*.json
+data/reviews.json
+data/reviews.json.tmp
+data/reviews.corrupt.*.json
 node_modules/
 *.log
 # Hasil ekspor radar (CSV) dari aplikasi — data pribadi, jangan dipublikasikan
