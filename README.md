@@ -1,0 +1,197 @@
+# XtraRadar — Radar 100 Produk Komisi XTRA
+
+Aplikasi lokal (`http://localhost:8787`) untuk satu pekerjaan: menarik kandidat **Komisi XTRA** dari dashboard Shopee Affiliate milikmu, lalu memilih **100 produk** yang **sedang trending** dan **berpotensi trending berikutnya**.
+
+- Tanpa dependency, tanpa biaya, tanpa iklan, tanpa akun tambahan. Cukup Node.js.
+- Data tersimpan lokal di `data/store.json`; tidak dikirim ke server luar.
+- Semua angka komisi adalah **estimasi** dari harga × “Komisi hingga” yang tampil di dashboard.
+
+---
+
+## 1. Jalankan
+
+Prasyarat: Node.js 20+ (diuji pada Node 24). Tidak perlu `npm install`.
+
+**Cara termudah (Windows):** klik dua kali `start.bat`. Browser akan terbuka otomatis.
+
+**Atau lewat terminal:**
+
+```powershell
+cd C:\Users\astut\OneDrive\Documents\Life\xtra-radar
+node server.js
+# buka http://localhost:8787
+```
+
+Node juga menyediakan `npm start` (menjalankan `node server.js`) dan `npm run check` (pemeriksaan cepat scoring + data).
+
+---
+
+## 2. Sinkron data Komisi XTRA (gratis, tanpa API key)
+
+Menu **Sinkron Data** di kanan atas membuka panduan lengkap beserta skrip siap salin.
+
+1. Buka [affiliate.shopee.co.id/offer/product_offer](https://affiliate.shopee.co.id/offer/product_offer), pastikan sudah login dan daftar produk tampil. Pilih tab **Komisi XTRA** bila perlu — collector memakai `list_type=7` (tab yang sama).
+2. Tekan `F12` → **Console**. Jika Chrome meminta, ketik `allow pasting` lalu Enter.
+3. Salin skrip dari tombol **Salin skrip** di aplikasi, tempel ke Console, tekan Enter.
+4. Collector menarik hingga **10 halaman × 50 produk = 500 kandidat** dengan jeda acak ±3 detik per halaman (±35–40 detik total) agar tidak memicu proteksi trafik dashboard.
+5. Setelah selesai:
+   - **Jika pengiriman langsung ke localhost berhasil:** muncul `✓ SINKRON BERHASIL` di Console, data langsung tersimpan, dan badge di aplikasi berubah setelah halaman dimuat ulang.
+   - **Jika browser memblokir koneksi halaman Shopee → localhost** (umum terjadi karena kebijakan keamanan situs): collector otomatis mengunduh file `xtra-radar-sync-YYYYMMDD-HHMM.json`. Buka aplikasi → **Sinkron & Metode** → **Impor file JSON** → pilih file tadi. Setelah impor berhasil, aplikasi otomatis membuka **Radar 100**.
+6. **Untuk mengaktifkan momentum aktual:** ulangi sinkronisasi setelah dashboard diperbarui (idealnya jeda 4–24 jam; minimal beberapa jam). Snapshot ke-2 dan seterusnya memungkinkan perbandingan `sold` aktual — tetapi jika belum cukup produk (minimal 3) yang angka `sold`-nya berubah, misalnya dashboard belum memperbarui angka penjualan, skor otomatis tetap memakai proxy. Lakukan secara berkala, mis. 1–2 kali sehari — jangan burst.
+
+Data dari collector tidak berisi kredensial/sesi login; hanya ringkasan metrik produk publik dari daftar penawaranmu.
+
+### Mengapa collector memakai internal dashboard API?
+
+Dashboard Shopee Affiliate memuat daftar produk dari endpoint internal `/api/v3/offer/product/list` dengan sesi login browser. XtraRadar memanfaatkan sesi yang **sudah kamu miliki** lewat skrip di Console — tidak ada scraper terpisah, tidak ada cookie yang disalin keluar, dan tidak ada klaim akses Open API resmi tanpa kredensial.
+
+---
+
+## 3. Open API resmi (opsional, butuh kredensial) — tanpa screenshot
+
+Jika akunmu punya akses Open API Affiliate (menu **Open API** di dashboard Shopee Affiliate):
+
+1. Salin **App ID** dan **App Secret** dari menu Open API dashboard — cukup copy-paste, tidak perlu screenshot.
+2. Salin `.env.example` menjadi `.env`, isi `SHOPEE_APP_ID` dan `SHOPEE_APP_SECRET`, lalu jalankan ulang `node server.js`.
+3. Klik **Tes Koneksi** di panel Open API: mengambil 1 produk + probing skema otomatis. Hasil diagnostik (endpoint, App ID hint, latensi, query/field aktif, produk contoh) tampil di panel.
+4. Jika tes OK, klik **Sinkron via Open API** (default 500 produk; endpoint `https://open-api.affiliate.shopee.co.id/graphql`, signature SHA-256 dari `appId + timestamp + payload + appSecret`).
+
+**Probing skema otomatis (tanpa pencocokan skema manual):** jika server menolak field/argumen kandidat (`Cannot query field "X"`, `Unknown argument "X"`), klien menghapusnya otomatis lalu mencoba ulang; jika nama field offer berbeda, klien mencoba introspeksi (`__schema`). Konfigurasi query yang berhasil dipakai di-cache selama server hidup.
+
+**Diagnosa error Open API** (semuanya ditampilkan di panel, tidak perlu screenshot):
+
+| Kode | Arti | Solusi |
+|---|---|---|
+| `NO_CREDENTIALS` | `.env` belum dibuat/terisi | Isi App ID & Secret, jalankan ulang server |
+| `AUTH_ERROR` / HTTP 401/403 / error 10020–10021 | Signature tidak valid | App ID/Secret benar dan tanpa spasi ekstra; jam komputer akurat (timestamp dipakai signature); akun punya akses Open API |
+| `NETWORK` | Endpoint tidak terjangkau | Cek koneksi internet/proxy, lalu ulangi |
+| `GRAPHQL_ERROR` | Skema berbeda dari perkiraan | Pesan menyertakan nama field; probing otomatis sudah dicoba — jika masih gagal, pesan ditampilkan apa adanya |
+| `EMPTY` | API mengembalikan 0 produk | Kuota/akun offer belum aktif; coba Tes Koneksi |
+
+Catatan:
+
+- `productOfferV2` tidak menyediakan label **Komisi XTRA**, angka penjualan 30 hari terpisah, atau stok. Hasilnya disimpan sebagai snapshot terpisah dan ditandai sumbernya (`sold` dipakai sebagai proxy penjualan). Untuk radar Komisi XTRA yang akurat, tetap gunakan sinkronisasi dashboard.
+- Batas laju ±2.000 request/jam; HTTP 429/5xx otomatis dicoba ulang dengan backoff, dan jeda 400 ms antar halaman.
+- Menguji klien Open API secara offline tanpa kredensial: `node scripts/check-openapi.js` (ikut berjalan saat `npm run check`).
+
+---
+
+## 4. Cara skor dihitung (skor v1.1)
+
+Semua komponen diubah ke **persentil 0–100** di antara kandidat eligible pada snapshot terbaru, lalu digabung dengan bobot tetap. Persentil = porsi kandidat dengan nilai lebih rendah; nilai terkecil (atau metrik yang seluruhnya nol, mis. `view_count` dari dashboard) bernilai 0 sehingga metrik kosong tidak memberi poin gratis.
+
+| Komponen | Isi | Bobot |
+|---|---|---|
+| **Skor Tren** | 45% Momentum + 35% Permintaan + 20% Engagement | — |
+| **Skor Potensi** | 30% Momentum + 22% Kesegaran + 18% Engagement + 15% Komisi + 15% Permintaan + bonus musim | — |
+| **Skor Radar** | 45% Skor Tren + 55% Skor Potensi | — |
+
+- **Momentum** — jika ada ≥2 snapshot dengan jeda ≥±50 menit **dan** minimal 3 produk benar-benar berubah nilai `sold`-nya: 65% laju kenaikan `sold` per hari (persentil) + 25% kecepatan jual + 10% porsi penjualan terkini. Jika belum (baru 1 snapshot, atau dashboard belum memperbarui angka `sold` sehingga hampir semua delta 0): **proxy** = 58% kecepatan jual (`sold / min(30 hari, umur listing)`) + 42% porsi penjualan terkini (`sold / historical_sold`). Produk yang angka `sold`-nya sudah mentok di batas tampilan dashboard (`10RB+` = 10000) tetap memakai proxy meski mode aktual aktif, karena kenaikannya tidak bisa diukur dari field tersebut.
+- **Permintaan** — 55% volume `sold` terkini + 25% total `historical_sold` + 20% kecepatan jual.
+- **Engagement** — kualitas rating (rating bintang + kepercayaan jumlah penilaian), jumlah ulasan, suka, dan dilihat (bila datanya tersedia).
+- **Kesegaran** — meluruh mulus terhadap umur listing: `1 / (1 + (umur_hari − 14) / 365)` (1 tahun ≈ 0,50; 2 tahun ≈ 0,33; 3 tahun ≈ 0,25). Tidak ada lantai minimum, sehingga listing lama tetap bisa membedakan diri lewat komponen lain.
+- **Komisi** — 50% persentil persentase komisi + 50% persentil estimasi komisi per penjualan.
+- **Bonus musim** — hingga +4,8 poin Skor Potensi jika nama produk cocok dengan kata kunci momen aktif (Tahun Baru/Nataru, musim hujan, Ramadan, Idul Fitri).
+
+**Label** (ambang tetap pada skala persentil 0–100; label dicek berurutan):
+
+- `Sedang Trending` — Skor Tren ≥ 87 dan momentum ≥ 85.
+- `Berpotensi Trending` — Skor Potensi ≥ 65 dan momentum ≥ 60.
+- `Bertumbuh` — Skor Tren ≥ 76 atau Skor Potensi ≥ 61.
+- `Stabil` — sisanya.
+
+Dengan 491 kandidat eligible (snapshot 27 Des 2026), Radar 100 terbagi menjadi 31 `Sedang Trending`, 11 `Berpotensi Trending`, 49 `Bertumbuh`, dan 9 `Stabil`.
+
+**Estimasi komisi:**
+
+```
+estimasi komisi per penjualan = harga × (seller_commission_rate / 100)
+estimasi komisi 30 hari (gabungan) = Σ (sold × estimasi komisi per penjualan)
+```
+
+Produk dengan harga 0, komisi 0%, atau stok 0 dikeluarkan dari peringkat. `sold` adalah field dashboard yang dipakai sebagai proxy penjualan periode terkini; `historical_sold` bisa dibulatkan Shopee (mis. `10RB+`). Kategori dan kata kunci musim adalah heuristik nama produk + `catid`, bukan kategori resmi Shopee. Tanggal Ramadan/Idul Fitri di `src/categories.js` adalah perkiraan dan perlu dikonfirmasi ke sumber resmi.
+
+---
+
+## 5. Yang ada di aplikasi
+
+- **Radar 100** — tabel 100 produk teratas: pencarian, filter kategori, filter label (`Sedang Trending`, `Berpotensi Trending`, `Bertumbuh`, `Stabil`, `Cocok Momen`), 10 opsi urutan, pagination 20/50/100, ekspor CSV sesuai filter aktif.
+- **Peluang Trending** — dua gelombang: kartu *Sedang Trending* (momentum terkuat) dan *Berpotensi Trending* (kandidat berikutnya), plus *Cocok Momen* musiman.
+- **Wawasan** — sebaran kategori, komposisi label, konteks musim & hitung mundur, pemimpin komisi per penjualan, serta batasan data.
+- **Sinkron & Metode** — panduan + skrip collector siap salin, status snapshot, impor JSON, status Open API, bobot skor lengkap.
+- **Drawer detail produk** — skor & rinciannya, alasan, risiko, metrik, riwayat `sold` antar-snapshot (grafik), simulator komisi (unit/bulan), link produk/afiliasi + tombol salin.
+
+Tombol `/` memfokuskan kotak pencarian saat berada di tab Radar. Tekan `Esc` untuk menutup drawer.
+
+---
+
+## 6. Data & endpoint lokal
+
+Server bind ke `127.0.0.1` (hanya komputer ini), default port `8787`.
+
+| Metode | Path | Fungsi |
+|---|---|---|
+| GET | `/api/health` | Cek server |
+| GET | `/api/overview` | Meta, statistik, musim, distribusi, snapshot terbaru, status Open API |
+| GET | `/api/products` | Radar 100 + meta + statistik |
+| GET | `/api/products/:id` | Detail satu produk (skor, alasan, risiko, riwayat) |
+| GET | `/api/sync/snippet` | Skrip collector dashboard (URL aplikasi sudah disuntikkan) |
+| POST | `/api/ingest` | Simpan payload `{ source, capturedAt, meta, products }` atau array produk |
+| POST | `/api/sync/openapi/test` | Tes koneksi + probing skema Open API (1 produk, tanpa menyimpan snapshot) |
+| POST | `/api/sync/openapi` | Sinkron via Open API (butuh kredensial `.env`) |
+
+Penyimpanan: `data/store.json` berisi `catalog` (produk ternormalisasi) dan `snapshots` (maks. 150 snapshot terakhir; tiap snapshot menyimpan metrik ringkas per produk). Hapus file ini untuk memulai dari nol. Format payload impor sama dengan yang dihasilkan collector; produk minimal butuh `id` dan `name`.
+
+---
+
+## 7. Troubleshooting
+
+| Gejala | Solusi |
+|---|---|
+| Port 8787 sudah dipakai | Tutup aplikasi lain atau jalankan `set PORT=8788 && node server.js` (lihat port di terminal) |
+| Collector gagal mengirim ke localhost | Normal bila browser memblokir; pakai file JSON yang otomatis terunduh lewat **Impor file JSON** |
+| Dashboard redirect ke `verify/traffic/error` | Terlalu cepat/terlalu banyak request. Tunggu beberapa menit, buka ulang dashboard, jalankan collector apa adanya (jangan kurangi jeda) |
+| Impor JSON ditolak | Pastikan file `xtra-radar-sync-….json` utuh (bukan file lain) dan ukurannya < 15 MB |
+| "Belum ada snapshot" / data tidak berubah | Setelah impor langsung pindah ke Radar 100; jika mengirim langsung, klik **Muat ulang tampilan** atau muat ulang halaman |
+| Gambar produk tidak tampil | Beberapa host gambar memblokir hotlink; kartu tetap menampilkan inisial dan seluruh data teks |
+| Ingin mulai dari nol | Hentikan server, hapus `data/store.json`, jalankan lagi |
+| Ingin tahu apakah data sudah lengkap | Buka **Sinkron & Metode** → status menampilkan kandidat ditarik, dianalisis, snapshot, dan peringatan bila parsial |
+| Tes/sinkron Open API gagal | Klik **Tes Koneksi** dulu; lihat tabel kode diagnosa di Bagian 3 (`AUTH_ERROR` → cek App ID/Secret & jam komputer; `EMPTY` → kuota akun belum aktif) |
+
+---
+
+## 8. Struktur folder
+
+```
+xtra-radar/
+├─ server.js                  # HTTP server tanpa dependency + API + static
+├─ src/
+│  ├─ categories.js           # Klasifikasi kategori & konteks musim (heuristik)
+│  ├─ scoring.js              # Normalisasi, persentil, skor Tren/Potensi/Radar, label
+│  ├─ store.js                # Baca/tulis store.json, normalisasi produk, ingest
+│  └─ openapi.js              # Klien Open API + probing skema otomatis + retry + diagnostik
+├─ collector/
+│  └─ dashboard-sync.js       # Skrip Console untuk dashboard Komisi XTRA (list_type=7)
+├─ public/
+│  ├─ index.html              # Kerangka UI
+│  ├─ styles.css              # Tema gelap radar (responsif)
+│  ├─ favicon.svg
+│  └─ js/                     # core, radar, insights, drawer, sync, boot (vanilla JS)
+├─ scripts/
+│  ├─ check.js                # Pemeriksaan cepat scoring + data tersimpan
+│  └─ check-openapi.js        # Tes offline klien Open API (tanpa kredensial/jaringan)
+├─ data/store.json            # Dibuat otomatis saat sinkron/impor
+├─ .env.example               # Contoh kredensial Open API (opsional)
+├─ start.bat                  # Jalankan di Windows
+└─ README.md
+```
+
+---
+
+## 9. Batasan & disclaimer
+
+- XtraRadar bukan produk resmi Shopee dan tidak berafiliasi dengan Shopee.
+- Skor, label, kategori, dan tanggal musim adalah heuristik internal untuk membantu riset — bukan jaminan tren, penjualan, maupun pendapatan.
+- Estimasi komisi memakai tarif “Komisi hingga” di dashboard; komisi aktual dapat lebih rendah karena pajak, biaya layanan, retur, kategori produk, atau perubahan kampanye. Selalu cek syarat & ketentuan di dashboard Shopee Affiliate.
+- Dengan 1 snapshot, momentum masih **proxy**; verifikasi selalu dengan minimal 2 snapshot.
+- Aplikasi tidak menguji produk, tidak membuat ulasan palsu, dan tidak memerlukan pembelian/iklan.

@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#070d19">
+  <title>XtraRadar — Radar 100 Produk Komisi XTRA</title>
+  <meta name="description" content="Dashboard lokal untuk memantau 100 produk Komisi XTRA Shopee Affiliate yang sedang trending dan berpotensi trending.">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#mainApp">Lewati ke konten</a>
+  <div class="bg-decor" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#radar" data-tab-link="radar" aria-label="XtraRadar — beranda">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="24" height="24" fill="none">
+            <circle cx="16" cy="16" r="11.5" stroke="currentColor" stroke-width="2" opacity=".35"/>
+            <circle cx="16" cy="16" r="7" stroke="currentColor" stroke-width="2" opacity=".65"/>
+            <path d="M16 16 25 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="16" cy="16" r="2.2" fill="currentColor"/>
+            <circle cx="23.5" cy="14.5" r="2" fill="currentColor"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>Xtra<span>Radar</span></strong>
+          <small>Radar Produk Afiliasi</small>
+        </span>
+      </a>
+
+      <nav class="mainnav" aria-label="Navigasi utama">
+        <button type="button" class="navbtn active" data-tab="radar">Radar 100</button>
+        <button type="button" class="navbtn" data-tab="peluang">Peluang Trending</button>
+        <button type="button" class="navbtn" data-tab="wawasan">Wawasan</button>
+        <button type="button" class="navbtn" data-tab="sinkron">Sinkron &amp; Metode</button>
+      </nav>
+
+      <div class="topbar-actions">
+        <span class="live-pill" id="topStatus"><i></i><span>Memuat…</span></span>
+        <button type="button" class="btn btn-ghost hide-sm" id="btnExportTop" title="Unduh hasil filter aktif sebagai CSV">Ekspor CSV</button>
+        <button type="button" class="btn btn-primary" id="btnOpenSync">Sinkron Data</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" id="app">
+    <section id="emptyState" class="empty-state hidden" aria-live="polite"></section>
+
+    <div id="mainApp" class="hidden">
+      <section class="hero">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="pulse-dot"></span><span id="heroEyebrow">RADAR KOMISI XTRA</span></div>
+          <h1>100 Produk Komisi XTRA yang <span class="grad">paling panas</span> hari ini</h1>
+          <p class="hero-sub" id="heroSub">Menganalisis kandidat Komisi XTRA dari dashboard Shopee Affiliate-mu, lalu memberi skor tren &amp; potensi.</p>
+        </div>
+        <div class="hero-meta">
+          <div class="meta-chip">
+            <span>Snapshot</span>
+            <strong id="metaCaptured">—</strong>
+          </div>
+          <div class="meta-chip">
+            <span>Sumber data</span>
+            <strong id="metaSource">—</strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="kpi-grid" id="kpiGrid" aria-label="Ringkasan data"></section>
+      <div id="confidenceBanner" class="banner hidden" role="status"></div>
+
+      <!-- ============ TAB: RADAR 100 ============ -->
+      <section class="tab-view" id="view-radar" aria-label="Tabel Radar 100">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Tabel Radar 100</h2>
+              <p id="tableSub" class="panel-sub">100 produk teratas berdasarkan Skor Radar.</p>
+            </div>
+            <div class="panel-head-side">
+              <span class="small-note" id="radarSortNote">Urut: Skor Radar</span>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <label class="search-wrap" for="searchInput">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.6-3.6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <input id="searchInput" type="search" placeholder="Cari produk, toko, kategori, atau ID…" autocomplete="off">
+            </label>
+            <select id="filterCategory" class="select" aria-label="Filter kategori">
+              <option value="all">Semua kategori</option>
+            </select>
+            <select id="sortSelect" class="select" aria-label="Urutkan produk">
+              <option value="radar">Urut: Skor Radar ↓</option>
+              <option value="trend">Skor Tren ↓</option>
+              <option value="potential">Skor Potensi ↓</option>
+              <option value="commission">Estimasi komisi/sale ↓</option>
+              <option value="rate">Persentase komisi ↓</option>
+              <option value="sold">Terjual terkini (30 hari) ↓</option>
+              <option value="price-asc">Harga terendah</option>
+              <option value="price-desc">Harga tertinggi</option>
+              <option value="rating">Rating tertinggi</option>
+              <option value="newest">Listing terbaru</option>
+            </select>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnResetFilter">Atur ulang filter</button>
+          </div>
+
+          <div class="chip-row" id="quickChips" role="group" aria-label="Filter label"></div>
+
+          <div class="table-wrap">
+            <table class="radar-table" id="radarTable">
+              <thead>
+                <tr>
+                  <th class="col-rank">#</th>
+                  <th class="col-product">Produk</th>
+                  <th class="col-category">Kategori</th>
+                  <th class="col-price">Harga</th>
+                  <th class="col-comm">Komisi/sale</th>
+                  <th class="col-sold">Terjual 30 hr</th>
+                  <th class="col-rating">Rating</th>
+                  <th class="col-score">Skor Radar</th>
+                </tr>
+              </thead>
+              <tbody id="radarBody"></tbody>
+            </table>
+          </div>
+
+          <div class="table-empty hidden" id="tableEmpty">
+            <strong>Tidak ada produk yang cocok.</strong>
+            <span>Coba kata kunci lain atau reset filter.</span>
+          </div>
+
+          <div class="table-foot">
+            <span id="tableCount" class="small-note">—</span>
+            <div class="pager">
+              <label class="pager-size" for="pageSize">Baris
+                <select id="pageSize" class="select select-sm">
+                  <option value="20">20</option>
+                  <option value="50">50</option>
+                  <option value="100">100</option>
+                </select>
+              </label>
+              <button type="button" class="pager-btn" id="prevPage" aria-label="Halaman sebelumnya">‹</button>
+              <span id="pageInfo" class="pager-info">1 / 5</span>
+              <button type="button" class="pager-btn" id="nextPage" aria-label="Halaman berikutnya">›</button>
+            </div>
+          </div>
+        </div>
+        <p class="table-disclaimer">Klik baris untuk melihat analisis lengkap, alasan skor, riwayat penjualan, simulasi komisi, dan link afiliasi. Semua angka komisi adalah estimasi.</p>
+      </section>
+
+      <!-- ============ TAB: PELUANG TRENDING ============ -->
+      <section class="tab-view hidden" id="view-peluang" aria-label="Peluang Trending">
+        <div id="peluangContent"></div>
+      </section>
+
+      <!-- ============ TAB: WAWASAN ============ -->
+      <section class="tab-view hidden" id="view-wawasan" aria-label="Wawasan">
+        <div id="wawasanContent"></div>
+      </section>
+
+      <!-- ============ TAB: SINKRON & METODE ============ -->
+      <section class="tab-view hidden" id="view-sinkron" aria-label="Sinkronisasi dan metode">
+        <div class="sync-grid">
+          <div class="stack">
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <span class="badge badge-utama">Disarankan · Rp0</span>
+                  <h2>Cara 1 — Sinkron dari dashboard Komisi XTRA</h2>
+                  <p class="panel-sub">Menarik hingga 500 kandidat langsung dari tab <strong>Komisi XTRA</strong> di dashboard Shopee Affiliate-mu, memakai sesi login yang sudah ada.</p>
+                </div>
+              </div>
+              <ol class="steps">
+                <li>
+                  <span class="step-n">1</span>
+                  <div>Buka <a href="https://affiliate.shopee.co.id/offer/product_offer" target="_blank" rel="noopener noreferrer" class="link">affiliate.shopee.co.id/offer/product_offer</a> di browser yang sama, pastikan sudah login dan daftar produk tampil.</div>
+                </li>
+                <li>
+                  <span class="step-n">2</span>
+                  <div>Tekan <kbd>F12</kbd> → tab <strong>Console</strong>. Jika Chrome meminta, ketik <code>allow pasting</code> lalu <kbd>Enter</kbd>.</div>
+                </li>
+                <li>
+                  <span class="step-n">3</span>
+                  <div>Salin skrip di bawah, tempel ke Console, tekan <kbd>Enter</kbd>. Proses berjalan ±30–40 detik untuk 10 halaman (jeda acak ±3 detik agar aman).</div>
+                </li>
+                <li>
+                  <span class="step-n">4</span>
+                  <div>Tunggu pesan <strong style="color:var(--green)">✓ SINKRON BERHASIL</strong> di Console, lalu kembali ke halaman ini — data otomatis terbarui setelah klik muat ulang.</div>
+                </li>
+              </ol>
+              <div class="code-head">
+                <span>Skrip Console · <code>dashboard-sync.js</code></span>
+                <button type="button" class="btn btn-primary btn-sm" id="btnCopySnippet">Salin skrip</button>
+              </div>
+              <pre class="codeblock" tabindex="0" aria-label="Skrip sinkronisasi dashboard"><code id="snippetCode">Memuat skrip…</code></pre>
+              <div class="hint-box">
+                <strong>Jika browser memblokir akses ke localhost:</strong> pilih <em>Allow</em> saat muncul permintaan akses jaringan lokal. Jika tetap gagal, skrip otomatis mengunduh file JSON — impor file itu lewat panel <em>Impor file JSON</em> di samping.
+              </div>
+            </section>
+
+            <section class="panel" id="methodPanel">
+              <h2>Metode &amp; bobot skor</h2>
+              <p class="panel-sub">Skor adalah heuristik transparan, bukan data resmi Shopee. Persentil dihitung di antara seluruh kandidat Komisi XTRA yang berhasil ditarik.</p>
+              <div class="weight-grid">
+                <div class="weight-card">
+                  <span class="weight-tag tag-orange">Tren</span>
+                  <strong>45% Momentum</strong>
+                  <small>Kenaikan <code>sold</code> antar-snapshot ( jika sudah ada ≥2 snapshot) atau proxy kecepatan jual + porsi penjualan terkini.</small>
+                  <strong>35% Permintaan</strong>
+                  <small>Volume <code>sold</code> terkini, total penjualan historis, dan penjualan per hari sejak listing.</small>
+                  <strong>20% Engagement</strong>
+                  <small>Rating, jumlah penilaian, ulasan, suka, dan jumlah dilihat (bila datanya tersedia).</small>
+                </div>
+                <div class="weight-card">
+                  <span class="weight-tag tag-lime">Potensi</span>
+                  <strong>30% Momentum + 22% Kesegaran</strong>
+                  <small>Listing yang lebih baru — skor kesegaran meluruh terhadap umur listing (1 tahun ≈ 0,5; 2 tahun ≈ 0,33).</small>
+                  <strong>18% Engagement + 15% Komisi + 15% Permintaan</strong>
+                  <small>Daya tarik komisi (persentase &amp; rupiah/sale) dan kualitas sinyal permintaan.</small>
+                  <strong>+ Bonus musim (maks +4,8 poin)</strong>
+                  <small>Kecocokan kata kunci dengan momen aktif: Tahun Baru, musim hujan, Ramadan, Idul Fitri.</small>
+                </div>
+              </div>
+              <div class="formula-box">
+                <code>Skor Radar = 45% Skor Tren + 55% Skor Potensi</code>
+                <span>Label: <b class="t-orange">Sedang Trending</b> (Skor Tren ≥ 87 &amp; momentum ≥ 85) · <b class="t-lime">Berpotensi Trending</b> (Skor Potensi ≥ 65 &amp; momentum ≥ 60) · <b class="t-cyan">Bertumbuh</b> (Skor Tren ≥ 76 atau Potensi ≥ 61) · <b class="t-muted">Stabil</b></span>
+              </div>
+              <ul class="method-list">
+                <li><strong>Estimasi komisi/sale</strong> = harga × “Komisi hingga” (seller commission rate) dari dashboard. Angka aktual bisa berbeda karena pajak, retur, biaya layanan, atau perubahan kampanye.</li>
+                <li><strong>Terjual 30 hari</strong> memakai field <code>sold</code> Shopee; <strong>total terjual</strong> memakai <code>historical_sold</code>. Keduanya bisa dibulatkan Shopee (mis. 10RB+).</li>
+                <li><strong>Estimasi komisi 30 hari</strong> = Σ (terjual × estimasi komisi/sale). Ini potensi kotor seluruh produk yang dipantau, bukan pendapatanmu.</li>
+                <li><strong>Produk dikecualikan</strong> dari peringkat jika stok 0, harga 0, atau komisi 0%.</li>
+                <li><strong>Kategori</strong> diberi label otomatis dari nama produk &amp; ID kategori — bukan kategori resmi Shopee.</li>
+                <li><strong>Sumber data:</strong> endpoint dashboard <code>/api/v3/offer/product/list</code> (list_type 7 = Komisi XTRA) melalui sesi login browser-mu. Open API resmi hanya opsi pelengkap.</li>
+              </ul>
+              <div class="disclaimer-box">
+                <strong>Disclaimer:</strong> XtraRadar adalah alat bantu riset lokal. Tidak berafiliasi resmi dengan Shopee. Tidak ada jaminan komisi, penjualan, atau trending. Jangan jadikan skor sebagai satu-satunya dasar keputusan; cek ulasan, stok, dan syarat kampanye di dashboard.
+              </div>
+            </section>
+          </div>
+
+          <div class="stack">
+            <section class="panel" id="syncStatusPanel">
+              <div class="panel-head">
+                <div>
+                  <h2>Status data</h2>
+                  <p class="panel-sub">Ringkasan snapshot yang tersimpan di komputer ini.</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnReloadData">Muat ulang tampilan</button>
+              </div>
+              <div id="syncStatusBody" class="status-body">Memuat…</div>
+              <hr class="sep">
+              <h3>Impor file JSON</h3>
+              <p class="panel-sub">Kalau kirim langsung ke localhost terblokir, skrip tadi mengunduh file <code>xtra-radar-sync-….json</code>. Unggah file itu di sini (atau file payload lain dengan format sama).</p>
+              <input type="file" id="importFileInput" accept="application/json,.json" class="hidden">
+              <div class="btn-row">
+                <button type="button" class="btn btn-ghost" id="btnImportFile">Pilih &amp; impor file JSON…</button>
+              </div>
+              <div id="importResult" class="import-result hidden" role="status"></div>
+            </section>
+
+            <section class="panel" id="openApiPanel">
+              <div class="panel-head">
+                <div>
+                  <h2>Open API resmi <span class="badge badge-muted">Opsional</span></h2>
+                  <p class="panel-sub">Butuh App ID &amp; Secret dari menu <strong>Open API</strong> di dashboard Shopee Affiliate.</p>
+                </div>
+              </div>
+              <div id="openApiStatus" class="status-body">Memeriksa…</div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-ghost" id="btnOpenApiTest">Tes Koneksi</button>
+                <button type="button" class="btn btn-ghost" id="btnOpenApiSync">Sinkron via Open API</button>
+              </div>
+              <div id="openApiTestResult" class="import-result hidden" role="status"></div>
+              <div id="openApiResult" class="import-result hidden" role="status"></div>
+              <div class="hint-box subtle">
+                <strong>Catatan:</strong> <code>productOfferV2</code> tidak menyediakan label Komisi XTRA, angka penjualan 30 hari, atau stok. Gunakan hanya sebagai pembanding. Data Komisi XTRA yang akurat tetap dari sinkronisasi dashboard.
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <div>
+          <strong>XtraRadar</strong> · alat riset lokal untuk Shopee Affiliate · <span id="footerVersion">skor v1.1</span>
+        </div>
+        <div>Data milikmu tetap di komputer ini. Tidak ada server eksternal, tidak ada biaya, tidak ada dependency berbayar.</div>
+      </footer>
+    </div>
+  </main>
+
+  <div id="drawerOverlay" class="drawer-overlay" hidden></div>
+  <aside id="drawer" class="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true">
+    <div class="drawer-head">
+      <div>
+        <span class="eyebrow" id="drawerEyebrow">DETAIL PRODUK</span>
+        <h2 id="drawerTitle">Detail</h2>
+      </div>
+      <button type="button" class="icon-btn" id="drawerClose" aria-label="Tutup detail">✕</button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+  </aside>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/js/core.js"></script>
+  <script src="/js/radar.js"></script>
+  <script src="/js/insights.js"></script>
+  <script src="/js/drawer.js"></script>
+  <script src="/js/sync.js"></script>
+  <script src="/js/boot.js"></script>
+</body>
+</html>
