@@ -7,6 +7,7 @@ const path = require('path');
 const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const COLLECTOR_FILE = path.join(ROOT, 'collector', 'dashboard-sync.js');
+const PRODUCT_CAPTURE_FILE = path.join(ROOT, 'collector', 'product-capture.js');
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
 
 /* ----------------------------- .env loader ----------------------------- */
@@ -126,6 +127,7 @@ function setCors(res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition');
   res.setHeader('Access-Control-Allow-Private-Network', 'true');
   res.setHeader('Access-Control-Max-Age', '600');
 }
@@ -344,6 +346,12 @@ const server = http.createServer(async (req, res) => {
       return sendText(res, 200, snippet);
     }
 
+    if (method === 'GET' && pathname === '/api/sync/snippet-product') {
+      if (!fs.existsSync(PRODUCT_CAPTURE_FILE)) return sendText(res, 404, 'Skrip capture produk tidak ditemukan.');
+      const snippet = fs.readFileSync(PRODUCT_CAPTURE_FILE, 'utf8').replace(/__XTRA_APP_URL__/g, `http://localhost:${PORT}`);
+      return sendText(res, 200, snippet);
+    }
+
     if (method === 'POST' && pathname === '/api/ingest') {
       let body;
       try {
@@ -438,16 +446,27 @@ const server = http.createServer(async (req, res) => {
       let body = {};
       try { body = await readJsonBody(req); } catch (_) { body = {}; }
       const ids = Array.isArray(body.ids) ? body.ids.map(String) : null;
-      const targets = (ids && ids.length ? dataset.items.filter((it) => ids.includes(it.id)) : dataset.items)
-        .filter((it) => it && it.imageUrl);
-      if (!targets.length) {
-        return sendJson(res, 404, {
-          ok: false,
-          error: 'NO_IMAGES',
-          message: ids
-            ? 'Produk yang diminta tidak ada di Radar 100 atau tidak punya URL gambar.'
-            : 'Belum ada produk ber-gambar di dataset saat ini. Sinkron/impor data dulu.'
-        });
+      const urlList = Array.isArray(body.urls)
+        ? body.urls.map((u) => String(u == null ? '' : u).trim()).filter((u) => /^https?:\/\//i.test(u)).slice(0, 50)
+        : null;
+      let targets;
+      if (urlList) {
+        if (!urlList.length) {
+          return sendJson(res, 400, { ok: false, error: 'NO_VALID_URLS', message: 'Daftar URL gambar kosong / tidak ada yang http(s).' });
+        }
+        targets = urlList.map((u, i) => ({ rank: i + 1, id: `url-${i + 1}`, name: `Gambar URL ${i + 1}`, imageUrl: u, price: null }));
+      } else {
+        targets = (ids && ids.length ? dataset.items.filter((it) => ids.includes(it.id)) : dataset.items)
+          .filter((it) => it && it.imageUrl);
+        if (!targets.length) {
+          return sendJson(res, 404, {
+            ok: false,
+            error: 'NO_IMAGES',
+            message: ids
+              ? 'Produk yang diminta tidak ada di Radar 100 atau tidak punya URL gambar.'
+              : 'Belum ada produk ber-gambar di dataset saat ini. Sinkron/impor data dulu.'
+          });
+        }
       }
       const entries = [];
       const manifest = ['# XtraRadar — manifest unduhan gambar katalog', `Dibuat: ${new Date().toISOString()}`, ''];
@@ -462,7 +481,7 @@ const server = http.createServer(async (req, res) => {
             const ext = extForUrl(it.imageUrl, contentType);
             entries.push({ name: safeEntryName(`${base}.${ext}`), data: buf });
             ok += 1;
-            manifest.push(`OK\t${base}.${ext}\t${it.name}\tRp${it.price}\t${it.imageUrl}`);
+            manifest.push(`OK\t${base}.${ext}\t${it.name}\t${it.price != null ? 'Rp' + it.price : '-'}\t${it.imageUrl}`);
           } catch (err) {
             failed += 1;
             manifest.push(`GAGAL\t${base}\t${it.name}\t${(err && err.message) || err}\t${it.imageUrl}`);

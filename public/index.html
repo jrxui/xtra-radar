@@ -314,6 +314,11 @@
             <div class="btn-row">
               <button type="button" class="btn btn-ghost" id="btnDownloadImages">⬇ Unduh Gambar Radar (ZIP)</button>
             </div>
+            <p class="panel-sub" style="margin-top:12px">Atau unduh gambar berdasarkan <strong>URL</strong> — dari halaman produk yang Anda kunjungi (skrip capture di bawah, atau klik kanan → salin alamat gambar):</p>
+            <textarea id="imageUrlsPaste" class="review-textarea" placeholder="Satu URL gambar per baris (maks 50)&#10;https://down-aka-id.img.susercontent.com/…" spellcheck="false"></textarea>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ghost" id="btnDownloadImagesUrls">⬇ Unduh Gambar by URL (ZIP)</button>
+            </div>
             <div id="contentImagesResult" class="import-result hidden" role="status"></div>
           </section>
 
@@ -340,6 +345,16 @@
               <p><b>CSV</b> — header: <code>produk</code> (wajib), <code>ulasan</code>, <code>rating</code>, <code>video</code>, <code>reviewer</code>, <code>tanggal</code>, <code>link</code>; delimiter koma/titik koma/tab terdeteksi otomatis. Contoh baris: <code>Tas Ransel;Bagus sekali;5;https://…/v1.mp4;budi;2026-12-01</code></p>
               <p class="small-note">Catatan: URL video harus bisa diakses langsung (tanpa login). URL bertandatangan (signed) dari aplikasi Shopee bisa kedaluwarsa — selesaikan impor &amp; unduhan pada sesi yang sama. Ulasan tanpa teks tetap dihitung untuk unduhan video, tetapi caption butuh teks.</p>
               <p class="small-note"><b>Template siap isi:</b> <code>templates/ulasan-template.csv</code> dan <code>templates/ulasan-template.json</code> di folder proyek — salin, isi dengan ulasan hasil risetmu, lalu impor di sini. Sumber data: salin manual dari halaman Ulasan produk (aplikasi/web), dan untuk URL video bisa disalin dari DevTools (Network, filter <code>mp4</code>) sesaat setelah video diputar.</p>
+            </details>
+            <details class="hint-box" style="margin-top:12px">
+              <summary><b>Skrip capture halaman produk</b> (pasif — nol request tambahan, klik untuk membuka)</summary>
+              <p>Dijalankan di Console halaman produk <code>shopee.co.id</code> yang <b>sedang Anda kunjungi</b>: merekam ulasan yang sudah termuat saat Anda menjelajah + URL foto galeri, lalu mengirimnya ke XtraRadar. <b>Tanpa request tambahan ke Shopee, tanpa auto-scroll, dan tidak mengunduh file video</b> (URL video yang ikut terekam hanya sebagai teks dan bisa kedaluwarsa). Video ulasan milik reviewer — jangan publikasikan ulang.</p>
+              <div class="code-head">
+                <span>Skrip Console · <code>product-capture.js</code></span>
+                <button type="button" class="btn btn-primary btn-sm" id="btnCopyProductSnippet">Salin skrip</button>
+              </div>
+              <pre class="codeblock" tabindex="0" aria-label="Skrip capture halaman produk"><code id="productSnippetCode">Memuat skrip…</code></pre>
+              <p class="small-note">Jalankan sekali (memasang pendengar) → jelajahi halaman: geser galeri foto, gulir/muat ulasan → jalankan lagi untuk menangkap &amp; mengirim. Jika localhost terblokir, file JSON cadangan terunduh — impor manual di panel ini. Struktur situs Shopee sering berubah; skrip best-effort dan melaporkan apa yang tertangkap.</p>
             </details>
             <input type="file" id="reviewsFileInput" accept="application/json,.json,text/csv,.csv" class="hidden">
             <div class="btn-row">

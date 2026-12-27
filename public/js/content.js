@@ -51,24 +51,82 @@
     box.textContent = text;
   }
 
-  /* ------------------------- gambar katalog ------------------------- */
-  async function handleDownloadImages(btn, box) {
+  /* ------------------------- skrip capture halaman produk ------------------------- */
+  let productSnippetState = 'idle';
+  let productSnippet = '';
+
+  async function loadProductSnippet(force = false) {
+    const code = $('#productSnippetCode');
+    if (productSnippetState === 'loading') return;
+    if (productSnippetState === 'ready' && productSnippet && !force) {
+      if (code && code.textContent !== productSnippet) code.textContent = productSnippet;
+      return;
+    }
+    productSnippetState = 'loading';
+    if (code && !productSnippet) code.textContent = 'Memuat skrip…';
+    try {
+      const res = await fetch('/api/sync/snippet-product', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (!text || !text.trim()) throw new Error('Skrip kosong.');
+      productSnippet = text;
+      productSnippetState = 'ready';
+      if (code) code.textContent = text;
+    } catch (err) {
+      productSnippetState = 'error';
+      if (code) code.textContent = `Gagal memuat skrip capture: ${(err && err.message) || err}`;
+    }
+  }
+
+  /* ------------------------- unduhan ZIP generik ------------------------- */
+  async function handleZipDownload(btn, box, url, body, prefix, loadingText, okText) {
     if (!btn || btn.disabled) return;
     const orig = btn.textContent;
     btn.disabled = true;
     btn.textContent = 'Mengunduh…';
-    setBox(box, null, 'Mengunduh gambar dari CDN & mengemas ZIP (100 produk, ±1–2 menit). Jangan tutup halaman ini.');
+    setBox(box, null, loadingText || 'Mengunduh & mengemas ZIP… jangan tutup halaman ini.');
     try {
-      const { name, bytes } = await downloadZip('/api/images/download', {}, stampName('xtra-radar-gambar'));
-      setBox(box, 'ok', `Selesai: ${name} (${(bytes / 1024 / 1024).toFixed(1)} MB), termasuk MANIFEST.txt berisi status tiap gambar.`);
-      toast('Unduhan gambar katalog selesai.');
+      const { name, bytes } = await downloadZip(url, body, stampName(prefix));
+      setBox(box, 'ok', okText
+        ? okText.replace('{name}', name).replace('{mb}', (bytes / 1024 / 1024).toFixed(2))
+        : `Selesai: ${name} (${(bytes / 1024 / 1024).toFixed(2)} MB), termasuk MANIFEST.txt berisi status tiap file.`);
+      toast('Unduhan selesai.');
     } catch (err) {
       setBox(box, 'err', `Gagal: ${(err && err.message) || err}`);
-      toast('Unduh gambar gagal.', { error: true });
+      toast('Unduhan gagal.', { error: true });
     } finally {
       btn.disabled = false;
       btn.textContent = orig;
     }
+  }
+
+  /* ------------------------- gambar katalog ------------------------- */
+  function handleDownloadImages(btn, box) {
+    return handleZipDownload(
+      btn, box, '/api/images/download', {}, 'xtra-radar-gambar',
+      'Mengunduh gambar dari CDN & mengemas ZIP (100 produk, ±1–2 menit). Jangan tutup halaman ini.',
+      'Selesai: {name} ({mb} MB), termasuk MANIFEST.txt berisi status tiap gambar.'
+    );
+  }
+
+  function handleDownloadImagesUrls(btn, box, ta) {
+    const lines = String(ta && ta.value ? ta.value : '')
+      .split(/\r?\n/)
+      .map((s) => s.trim())
+      .filter((s) => /^https?:\/\//i.test(s));
+    if (!lines.length) {
+      toast('Isi minimal satu URL gambar (diawali http:// atau https://).', { error: true });
+      return;
+    }
+    if (lines.length > 50) {
+      toast('Maksimal 50 URL per unduhan — bagi menjadi beberapa batch.', { error: true });
+      return;
+    }
+    return handleZipDownload(
+      btn, box, '/api/images/download', { urls: lines }, 'xtra-radar-gambar-url',
+      `Mengunduh ${lines.length} gambar dari URL & mengemas ZIP…`,
+      'Selesai: {name} ({mb} MB) dari ' + lines.length + ' URL. Status per gambar ada di MANIFEST.txt.'
+    );
   }
 
   /* ------------------------- data ulasan ------------------------- */
@@ -290,6 +348,29 @@
     if (imgBtn) imgBtn.addEventListener('click', () => handleDownloadImages(imgBtn, $('#contentImagesResult')));
     const imgBtnRadar = $('#btnDownloadImagesRadar');
     if (imgBtnRadar) imgBtnRadar.addEventListener('click', () => handleDownloadImages(imgBtnRadar, $('#contentImagesResult')));
+
+    const urlsBtn = $('#btnDownloadImagesUrls');
+    const urlsTa = $('#imageUrlsPaste');
+    if (urlsBtn && urlsTa) urlsBtn.addEventListener('click', () => handleDownloadImagesUrls(urlsBtn, $('#contentImagesResult'), urlsTa));
+
+    loadProductSnippet();
+    const copyPS = $('#btnCopyProductSnippet');
+    if (copyPS) copyPS.addEventListener('click', async () => {
+      if (productSnippetState !== 'ready' || !productSnippet) await loadProductSnippet(true);
+      if (!productSnippet) {
+        toast('Skrip capture belum termuat. Coba muat ulang tampilan.', { error: true });
+        return;
+      }
+      const ok = await copyText(productSnippet);
+      if (!ok) {
+        toast('Gagal menyalin otomatis. Pilih teks di kotak skrip lalu salin manual.', { error: true });
+        return;
+      }
+      const orig = copyPS.textContent;
+      copyPS.textContent = 'Tersalin ✓';
+      toast('Skrip capture disalin. Jalankan di Console halaman produk Shopee.');
+      setTimeout(() => { if (copyPS.isConnected) copyPS.textContent = orig; }, 1800);
+    });
 
     const fileInput = $('#reviewsFileInput');
     const fileBtn = $('#btnReviewsFile');

@@ -145,7 +145,18 @@ Fitur di tab **Konten** (plus tombol **Gambar (ZIP)** di toolbar Radar 100).
 ### Gambar katalog produk
 
 - **Unduh Gambar Radar (ZIP)** menarik gambar 100 produk dari URL katalog (CDN Shopee) menjadi satu ZIP: `001_<id>_<nama>.<ext>`, …, + `MANIFEST.txt` berisi status OK/GAGAL per gambar.
+- **Unduh Gambar by URL** (panel Konten): tempel URL gambar apa pun (maks 50 per batch) — dari halaman produk yang Anda kunjungi, hasil skrip capture, atau klik kanan → salin alamat gambar. Server yang mengambil; status per gambar ada di manifest.
 - Butuh internet. Gambar yang gagal diunduh dicatat di manifest; sisanya tetap masuk ZIP.
+
+### Skrip capture halaman produk (pasif) — `collector/product-capture.js`
+
+Untuk meriset produk yang tidak ada di daftar penawaran/Radar Anda (mis. link `shopee.co.id/product/…`), tersedia skrip Console **pasif** di panel "Impor kumpulan ulasan":
+
+1. Buka halaman produk → jalankan skrip **sekali** (memasang pendengar: hook fetch/XHR, state awal halaman, dan gambar yang sudah ter-render di DOM).
+2. Jelajahi seperti biasa: geser galeri foto, gulir / muat bagian Ulasan.
+3. Jalankan skrip **lagi** → ulasan yang sudah termuat dikirim ke XtraRadar (impor ulasan), URL foto galeri di-ZIP lewat server lokal, dan file JSON cadangan diunduh.
+
+Batasan desain (sengaja, jangan dinaikkan): **nol request tambahan** ke server Shopee; tidak ada auto-scroll/auto-klik; **tidak mengunduh file video** — URL video yang ikut terekam hanya sebagai teks (biasanya kedaluwarsa cepat). Video ulasan adalah milik reviewer: gunakan untuk riset/referensi, jangan publikasikan ulang. Struktur situs Shopee sering berubah — skrip bersifat best-effort dan melaporkan berapa banyak yang tertangkap; impor manual tetap fallback paling andal.
 
 ### Ulasan & video ulasan — mengapa harus diimpor?
 
@@ -175,9 +186,10 @@ Server bind ke `127.0.0.1` (hanya komputer ini), default port `8787`.
 | GET | `/api/products` | Radar 100 + meta + statistik |
 | GET | `/api/products/:id` | Detail satu produk (skor, alasan, risiko, riwayat) |
 | GET | `/api/sync/snippet` | Skrip collector dashboard (URL aplikasi sudah disuntikkan) |
+| GET | `/api/sync/snippet-product` | Skrip capture pasif halaman produk (URL aplikasi sudah disuntikkan) |
 | POST | `/api/ingest` | Simpan payload `{ source, capturedAt, meta, products }` atau array produk |
 | POST | `/api/ingest/csv` | Simpan dari body CSV mentah (header dipetakan otomatis, id sintetis bila tanpa kolom id) |
-| POST | `/api/images/download` | ZIP gambar produk Radar (semua, atau `ids` terpilih) + `MANIFEST.txt` |
+| POST | `/api/images/download` | ZIP gambar: semua radar / `ids` terpilih / `urls` tempelan (maks 50) + `MANIFEST.txt` |
 | GET | `/api/reviews` | Daftar kumpulan ulasan yang diimpor (per produk) |
 | POST | `/api/reviews/import` | Impor ulasan JSON (blok produk / array datar / satu produk) |
 | POST | `/api/reviews/import-csv` | Impor ulasan dari body CSV mentah |
@@ -228,7 +240,8 @@ xtra-radar/
 │  ├─ captions.js             # Generator caption heuristik dari teks ulasan
 │  └─ openapi.js              # Klien Open API + probing skema/argumen + retry + diagnostik
 ├─ collector/
-│  └─ dashboard-sync.js       # Skrip Console untuk dashboard Komisi XTRA (list_type=7)
+│  ├─ dashboard-sync.js       # Skrip Console untuk dashboard Komisi XTRA (list_type=7)
+│  └─ product-capture.js      # Skrip Console capture pasif halaman produk (nol request tambahan)
 ├─ public/
 │  ├─ index.html              # Kerangka UI
 │  ├─ styles.css              # Tema gelap radar (responsif)
