@@ -9,3 +9,8 @@ node_modules/
 *.log
 # Hasil ekspor radar (CSV) dari aplikasi — data pribadi, jangan dipublikasikan
 *.csv
+!templates/*.csv
+# Hasil unduhan fitur Konten (ZIP gambar/video + folder ekstraksinya)
+*.zip
+xtra-radar-gambar-*/
+xtra-radar-ulasan-*/

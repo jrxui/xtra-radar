@@ -1,0 +1,24 @@
+{
+  "products": [
+    {
+      "name": "Tas Ransel Premium",
+      "id": "25518296413",
+      "link": "https://s.shopee.co.id/contoh-link",
+      "reviews": [
+        {
+          "reviewer": "budi123",
+          "rating": 5,
+          "text": "Pengiriman cepat, barang asli dan sesuai foto. Kualitas bagus!",
+          "videoUrl": "https://contoh-host.com/video-ulasan-1.mp4",
+          "date": "2026-12-20"
+        },
+        {
+          "reviewer": "siti456",
+          "rating": 4,
+          "text": "Murah worth it, ukuran pas di badan.",
+          "date": "2026-12-19"
+        }
+      ]
+    }
+  ]
+}

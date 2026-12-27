@@ -339,6 +339,7 @@
 { "name": "Tas Ransel", "reviews": [ … ] }</code></pre>
               <p><b>CSV</b> — header: <code>produk</code> (wajib), <code>ulasan</code>, <code>rating</code>, <code>video</code>, <code>reviewer</code>, <code>tanggal</code>, <code>link</code>; delimiter koma/titik koma/tab terdeteksi otomatis. Contoh baris: <code>Tas Ransel;Bagus sekali;5;https://…/v1.mp4;budi;2026-12-01</code></p>
               <p class="small-note">Catatan: URL video harus bisa diakses langsung (tanpa login). URL bertandatangan (signed) dari aplikasi Shopee bisa kedaluwarsa — selesaikan impor &amp; unduhan pada sesi yang sama. Ulasan tanpa teks tetap dihitung untuk unduhan video, tetapi caption butuh teks.</p>
+              <p class="small-note"><b>Template siap isi:</b> <code>templates/ulasan-template.csv</code> dan <code>templates/ulasan-template.json</code> di folder proyek — salin, isi dengan ulasan hasil risetmu, lalu impor di sini. Sumber data: salin manual dari halaman Ulasan produk (aplikasi/web), dan untuk URL video bisa disalin dari DevTools (Network, filter <code>mp4</code>) sesaat setelah video diputar.</p>
             </details>
             <input type="file" id="reviewsFileInput" accept="application/json,.json,text/csv,.csv" class="hidden">
             <div class="btn-row">
