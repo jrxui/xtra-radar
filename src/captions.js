@@ -31,9 +31,9 @@ const STOPWORDS = new Set(
 const ASPECTS = [
   { label: 'pengiriman cepat', words: ['pengiriman cepat', 'cepat sampai', 'dikirim cepat', 'pengiriman', 'dikirim', 'sampai', 'ongkir', 'express', 'cepet', 'fast respon'] },
   { label: 'produk asli / sesuai deskripsi', words: ['asli', 'ori', 'original', 'resmi', 'garansi', 'sesuai foto', 'sesuai gambar', 'sesuai deskripsi', 'persis seperti', 'real pict', 'like picture'] },
-  { label: 'harga worth it', words: ['worth it', 'worth', 'murah', 'hemat', 'diskon', 'terjangkau', 'promo', 'value for money', 'harga'] },
+  { label: 'harga worth it', words: ['worth it', 'worth', 'murah', 'hemat', 'diskon', 'terjangkau', 'promo', 'value for money'] },
   { label: 'kualitas bagus', words: ['kualitas', 'awet', 'tahan lama', 'kokoh', 'premium', 'bagus', 'mantap', 'nyaman', 'jernih', 'halus', 'rapi jahitan', 'enak'] },
-  { label: 'ukuran pas', words: ['ukuran pas', 'pas di badan', 'pas banget', 'ukuran', 'size', 'muat'] },
+  { label: 'ukuran pas', words: ['ukuran pas', 'pas di badan', 'pas badan', 'ukuran sesuai', 'sesuai ukuran', 'size pas', 'muat'] },
   { label: 'penjual ramah & responsif', words: ['ramah', 'respon', 'responsif', 'penjual', 'seller', 'fast res', 'dibalas', 'chat'] },
   { label: 'kemasan rapi & aman', words: ['kemasan', 'packing', 'bubble wrap', 'bungkus', 'packaging', 'dus', 'aman sampai'] },
   { label: 'rekomendasi / beli lagi', words: ['beli lagi', 'order lagi', 'repurchase', 'rekomendasi', 'recommended', 'second', 'ulang'] }
@@ -118,9 +118,13 @@ function pickQuotes(reviews, limit = 3) {
 }
 
 function pickCaution(reviews) {
-  const negative = reviews.filter((r) => Number.isFinite(Number(r.rating)) && Number(r.rating) <= 3 && String(r.text || '').trim().length >= 15);
+  //.rating terendah lebih dulu — catatan paling penting dari ulasan negatif
+  const negative = reviews
+    .map((r, idx) => ({ r, idx }))
+    .filter(({ r }) => Number.isFinite(Number(r.rating)) && Number(r.rating) <= 3 && String(r.text || '').trim().length >= 15)
+    .sort((a, b) => Number(a.r.rating) - Number(b.r.rating) || a.idx - b.idx);
   if (!negative.length) return null;
-  const first = String(negative[0].text).replace(/\s+/g, ' ').trim();
+  const first = String(negative[0].r.text).replace(/\s+/g, ' ').trim();
   const short = first.length > 90 ? first.slice(0, 87).replace(/\s+\S*$/, '') + '…' : first;
   return short;
 }
@@ -181,7 +185,7 @@ function generateCaptions(product, reviews) {
         `✨ ${name}`,
         `${themePhrase[0].toUpperCase()}${themePhrase.slice(1)} — ${stars ? stars + (reviewNote ? ` ${reviewNote}` : '') : 'ulasan pembeli positif'}.`,
         q1 ? `"${q1}"` : null,
-        `${price ? `💰 ${price}` : null}${soldText ? ` · ${soldText}` : ''}`.replace(/^ · /, ''),
+        [price ? `💰 ${price}` : null, soldText].filter(Boolean).join(' · ') || null,
         '🛒 Cek detail & harga terbaru di link bio!'
       ].filter(Boolean).join('\n')
     });
@@ -195,7 +199,7 @@ function generateCaptions(product, reviews) {
         q1 ? `Yang paling sering disebut: "${q1}"${quotes[0].reviewer ? ` — ${quotes[0].reviewer}` : ''}.` : `Kesan umum pembeli: ${themePhrase}.`,
         q2 ? `Ulasan lain: "${q2}"` : null,
         stars ? `Rata-rata ${stars}${reviewNote ? ` ${reviewNote}` : ''}${price ? `, harganya ${price}` : ''}.` : null,
-        caution ? `Catatan jujur: ${caution}.` : null,
+        caution ? `Catatan jujur: ${caution}${caution.endsWith('…') ? '' : '.'}` : null,
         `${soldText ? `${soldText}. ` : ''}Mau coba? Checkout lewat link di bio 🛒`
       ].filter(Boolean).join('\n')
     });
@@ -209,7 +213,7 @@ function generateCaptions(product, reviews) {
         `✅ ${name} kata ulasan nyata:`,
         ...(topThemes.length ? topThemes.map((t) => `✅ ${t.label} (${t.count} ulasan)`) : ['✅ ulasan pembeli positif']),
         caution ? `⚠️ Catatan: ${caution}` : null,
-        `${stars ? `⭐ ${String(avgRating).replace('.', ',')}/5` : null}${reviewNote ? ` ${reviewNote}` : ''}${price ? ` · 💰 ${price}` : ''}${soldText ? ` · ${soldText}` : ''}`.replace(/^ · /, '').trim(),
+        [stars ? `⭐ ${String(avgRating).replace('.', ',')}/5${reviewNote ? ` ${reviewNote}` : ''}` : null, price ? `💰 ${price}` : null, soldText].filter(Boolean).join(' · '),
         '🛒 Order lewat link afiliasi di bio — harga bisa berubah kapan aja!'
       ].filter(Boolean).join('\n')
     });
@@ -240,7 +244,7 @@ function generateCaptions(product, reviews) {
       label: 'Poin-poin (tanpa ulasan)',
       text: [
         `📦 ${name}`,
-        `${price ? `💰 ${price}` : null}${stars ? ` · ⭐ ${String(avgRating).replace('.', ',')}/5` : ''}${soldText ? ` · ${soldText}` : ''}`.replace(/^ · /, '').trim(),
+        [price ? `💰 ${price}` : null, stars ? `⭐ ${String(avgRating).replace('.', ',')}/5` : null, soldText].filter(Boolean).join(' · '),
         '✅ Cek rating & ulasan terbaru sebelum checkout',
         '🛒 Link afiliasi di bio'
       ].filter(Boolean).join('\n')

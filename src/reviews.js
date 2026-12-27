@@ -295,7 +295,7 @@ function parseReviewsCsv(text) {
     const name = str(raw.product) || str(raw.productId);
     const key = productKey({ productId: raw.productId, name: raw.product, link: raw.link });
     if (!key) { skipped += 1; continue; }
-    if (!groups.has(key)) groups.set(key, { key, name: name || key, link: safeHttpUrl(raw.link), reviews: [] });
+    if (!groups.has(key)) groups.set(key, { key, productId: /^\d+$/.test(key) ? key : null, name: name || key, link: safeHttpUrl(raw.link), reviews: [] });
     groups.get(key).reviews.push(review);
   }
   const products = [...groups.values()].filter((g) => g.reviews.length);

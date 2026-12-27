@@ -10,6 +10,8 @@ node_modules/
 # Hasil ekspor radar (CSV) dari aplikasi — data pribadi, jangan dipublikasikan
 *.csv
 !templates/*.csv
+# Contoh file terisi (demo lokal) — jangan dipublikasikan
+templates/contoh-*
 # Hasil unduhan fitur Konten (ZIP gambar/video + folder ekstraksinya)
 *.zip
 xtra-radar-gambar-*/

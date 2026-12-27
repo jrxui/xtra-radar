@@ -98,6 +98,9 @@ check(typeof cap.hashtags === 'string' && cap.hashtags.startsWith('#') && cap.ha
 const capNo = generateCaptions(product, []);
 check(capNo.basedOnReviews === false, 'caption tanpa ulasan: basedOnReviews false');
 check(capNo.variants.length === 3 && capNo.variants[0].text.includes('Tas Ransel Premium'), 'caption tanpa ulasan: tetap 3 varian generik');
+check(capNo.variants.every((v) => !v.text.includes('null')), 'caption tanpa harga: tanpa string "null"');
+const capNoPrice = generateCaptions({ name: 'Tanpa Harga' }, [{ rating: 5, text: 'Bagus sekali produknya, rekomendasi.' }]);
+check(capNoPrice.basedOnReviews === true && capNoPrice.variants.every((v) => !v.text.includes('null')), 'caption dengan ulasan tanpa harga/terjual: tanpa string "null"');
 const capEmpty = generateCaptions(null, null);
 check(capEmpty && capEmpty.variants.length === 3, 'caption: input null tidak melempar error');
 
@@ -150,6 +153,13 @@ const r5 = importReviews(store5, { products: csvOk.products });
 const l5 = listReviews(store5);
 check(l5.length === 1 && l5[0].reviewCount === 2 && l5[0].videoCount === 1, 'csv→impor: hitungan ulasan & video');
 check(l5[0].avgRating === 3.5, 'csv→impor: rata-rata rating 3,5');
+
+// Regresi: kolom id numerik harus dipertahankan sebagai kunci produk (merge katalog)
+const csvId = parseReviewsCsv('produk;id;ulasan;rating\nKaos X;25518296413;Bagus;5\n');
+check(csvId.ok === true && csvId.products[0].key === '25518296413' && csvId.products[0].productId === '25518296413', 'csv ulasan: id numerik jadi kunci + productId');
+const storeId = makeEmpty();
+importReviews(storeId, { products: csvId.products });
+check(storeId.products['25518296413'] && storeId.products['25518296413'].productId === '25518296413', 'impor csv: kunci tetap id numerik (tidak jatuh ke slug)');
 
 check(parseReviewsCsv('').ok === false && parseReviewsCsv('').error === 'EMPTY', 'csv ulasan kosong → EMPTY');
 check(parseReviewsCsv('ulasan,rating\nbagus,5\n').ok === false && parseReviewsCsv('ulasan,rating\nbagus,5\n').error === 'NO_HEADER', 'csv tanpa kolom produk → NO_HEADER');
