@@ -670,6 +670,20 @@ hr.sep { border: 0; border-top: 1px solid var(--border); margin: 20px 0; }
 .select option { background: #0e182a; color: var(--text); }
 .select-sm { height: 32px; font-size: 12px; padding-left: 10px; border-radius: 9px; }
 
+/* Form filter Open API (keyword / kategori / maks produk) */
+.api-form { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.api-field { display: flex; flex-direction: column; gap: 4px; flex: 1 1 150px; min-width: 0; }
+.api-field-sm { flex: 0 1 110px; }
+.api-field span { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); }
+.api-input {
+  width: 100%; min-width: 0; height: 36px;
+  border-radius: 10px; border: 1px solid var(--border-strong);
+  background: #081120; color: var(--text);
+  padding: 0 10px; font-size: 13px; outline: none;
+}
+.api-input:focus { border-color: var(--lime); box-shadow: 0 0 0 3px rgba(200, 244, 90, 0.1); }
+.api-input::placeholder { color: var(--faint); }
+
 .chip-row {
   display: flex;
   flex-wrap: wrap;

@@ -3,8 +3,9 @@
 /**
  * Pemeriksaan offline klien Open API (tanpa jaringan, tanpa kredensial):
  *   node scripts/check-openapi.js
- * Menguji parsing uang/komisi, pemetaan node → produk, konstruksi query,
- * probing error GraphQL (penghapusan field/argumen/pageInfo), dan heuristik hasNextPage.
+ * Menguji parsing uang/komisi, pemetaan node → produk, konstruksi query (termasuk
+ * tipe argumen String/Int), buildPlan (keyword/kategori), probing error GraphQL
+ * (penghapusan field, renama kandidat argumen, pelepasan argumen), dan hasNextPage.
  * Exit code 1 bila ada yang gagal.
  */
 
@@ -14,11 +15,14 @@ const {
   mapNodeToProduct,
   buildOfferQuery,
   classifyGraphQLError,
-  applyGraphQLError,
+  probePlan,
+  buildPlan,
+  defaultSchema,
+  logicalNameOf,
   extractNodes,
   nextHasNext,
-  defaultPlan,
-  CANDIDATE_FIELDS
+  CANDIDATE_FIELDS,
+  CATEGORY_ARG_CANDIDATES
 } = require('../src/openapi');
 
 let failures = 0;
@@ -93,17 +97,37 @@ check(m3.price === 25000, 'mapNode: harga skala internal (×100.000) → 25000')
 check(m3.commissionRate === 100, 'mapNode: komisi implisit dari harga × commission skala internal');
 check(m3.estCommission === 25000, 'mapNode: est komisi = nilai commission ternormalisasi');
 
-/* buildOfferQuery + defaultPlan */
-const plan = defaultPlan();
-check(plan.fieldName === 'productOfferV2', 'defaultPlan: fieldName');
-check(plan.fields.length === CANDIDATE_FIELDS.length, 'defaultPlan: semua field kandidat');
-check(plan.args.map((a) => a.name).join(',') === 'page,limit,listType,sortType', 'defaultPlan: argumen');
-const q = buildOfferQuery(plan);
-check(q.includes('query productOfferV2($page: Int, $limit: Int, $listType: Int, $sortType: Int)'), 'buildQuery: definisi variabel');
-check(q.includes('productOfferV2(page: $page, limit: $limit, listType: $listType, sortType: $sortType)'), 'buildQuery: pemakaian argumen');
+/* defaultSchema + buildPlan */
+const schema = defaultSchema();
+check(schema.fieldName === 'productOfferV2', 'defaultSchema: fieldName');
+check(schema.fields.length === CANDIDATE_FIELDS.length, 'defaultSchema: semua field kandidat');
+check(schema.pageInfoFields.join(',') === 'page,limit,hasNextPage', 'defaultSchema: pageInfoFields');
+
+const plan0 = buildPlan();
+check(plan0.args.map((a) => a.name).join(',') === 'page,limit,listType,sortType', 'buildPlan default: argumen standar');
+check(plan0.args.find((a) => a.name === 'listType').value === 2, 'buildPlan default: listType=2');
+check(plan0.args.find((a) => a.name === 'sortType').value === 1, 'buildPlan default: sortType=1');
+
+const planKw = buildPlan({ keyword: 'tas ransel' });
+const kwArg = planKw.args.find((a) => a.logical === 'keyword');
+check(!!kwArg && kwArg.name === 'keyword' && kwArg.type === 'String' && kwArg.value === 'tas ransel', 'buildPlan: argumen keyword String bernilai');
+
+const planCat = buildPlan({ categoryId: 100640 });
+const catArg = planCat.args.find((a) => a.logical === 'category');
+check(!!catArg && catArg.name === 'categoryId' && catArg.type === 'Int' && catArg.value === 100640, 'buildPlan: argumen kategori Int bernilai');
+check(catArg && catArg.candidates.join(',') === CATEGORY_ARG_CANDIDATES.join(','), 'buildPlan: kandidat nama argumen kategori');
+
+const planBoth = buildPlan({ keyword: 'sepatu', categoryId: 5 });
+check(planBoth.args.length === 6, 'buildPlan: keyword + kategori → 6 argumen');
+check(planBoth.args.some((a) => a.logical === 'keyword' && a.value === 'sepatu') && planBoth.args.some((a) => a.logical === 'category' && a.value === 5), 'buildPlan: nilai keyword & kategori keduanya ada');
+
+/* buildOfferQuery */
+const q = buildOfferQuery(planKw);
+check(q.includes('query productOfferV2($page: Int, $limit: Int, $listType: Int, $sortType: Int, $keyword: String)'), 'buildQuery: definisi variabel bertipe');
+check(q.includes('keyword: $keyword'), 'buildQuery: argumen keyword dipakai');
 check(q.includes('itemId') && q.includes('offerLink') && q.includes('ctime'), 'buildQuery: field kandidat masuk');
 check(q.includes('pageInfo { page limit hasNextPage }'), 'buildQuery: pageInfo');
-const qNoArgs = buildOfferQuery({ ...plan, args: [{ name: 'page' }, { name: 'limit' }] });
+const qNoArgs = buildOfferQuery({ ...plan0, args: [{ name: 'page', type: 'Int' }, { name: 'limit', type: 'Int' }] });
 check(qNoArgs.includes('productOfferV2(page: $page, limit: $limit)'), 'buildQuery: tanpa listType/sortType');
 check(!qNoArgs.includes('listType'), 'buildQuery: listType hilang bila argumen dihapus');
 
@@ -117,19 +141,43 @@ check(c3.kind === 'field' && c3.name === 'hasNextPage', 'classify: field pageInf
 const c4 = classifyGraphQLError('error [10020]: Invalid Authorization Header');
 check(c4.kind === 'other', 'classify: error auth bukan field error');
 
-/* applyGraphQLError (probing) */
-const p1 = applyGraphQLError(plan, 'Cannot query field "offerLink" on type "ProductOfferV2Node".');
-check(p1 && p1.fields && !p1.fields.includes('offerLink') && p1.fields.includes('itemId'), 'probe: field ditolak → dihapus');
-const p2 = applyGraphQLError(plan, 'Unknown argument "sortType" on field "productOfferV2" of type "Query".');
-check(p2 && p2.args.map((a) => a.name).join(',') === 'page,limit,listType', 'probe: argumen ditolak → dihapus');
-const p3 = applyGraphQLError(plan, 'Cannot query field "hasNextPage" on type "ProductOfferV2PageInfo".');
-check(p3 && p3.pageInfoFields.join(',') === 'page,limit', 'probe: field pageInfo ditolak → dihapus');
-const p4 = applyGraphQLError(plan, 'Cannot query field "productOfferV2" on type "Query".');
+/* probePlan */
+const p1 = probePlan(plan0, 'Cannot query field "offerLink" on type "ProductOfferV2Node".');
+check(p1 && p1.plan && !p1.plan.fields.includes('offerLink') && p1.plan.fields.includes('itemId'), 'probe: field ditolak → dihapus');
+const p2 = probePlan(plan0, 'Unknown argument "sortType" on field "productOfferV2" of type "Query".');
+check(p2 && p2.plan && !p2.plan.args.some((a) => a.name === 'sortType') && p2.unsupported === 'sortType', 'probe: argumen standar ditolak → dilepas + unsupported');
+const p3 = probePlan(plan0, 'Cannot query field "hasNextPage" on type "ProductOfferV2PageInfo".');
+check(p3 && p3.plan && p3.plan.pageInfoFields.join(',') === 'page,limit', 'probe: field pageInfo ditolak → dihapus');
+const p4 = probePlan(plan0, 'Cannot query field "productOfferV2" on type "Query".');
 check(p4 && p4.replaceFieldName === true, 'probe: field offer utama salah → sinyal introspeksi');
-const p5 = applyGraphQLError(plan, 'Cannot query field "fieldAneh" on type "ProductOfferV2Node".');
-check(p5 === null, 'probe: field asing → tidak bisa diperbaiki (null)');
-const p6 = applyGraphQLError(plan, 'error [10020]: Invalid Authorization Header');
+const p5 = probePlan(plan0, 'Cannot query field "fieldAneh" on type "ProductOfferV2Node".');
+check(p5 === null, 'probe: field asing → null');
+const p6 = probePlan(plan0, 'error [10020]: Invalid Authorization Header');
 check(p6 === null, 'probe: error auth → null (bukan masalah skema)');
+
+/* probePlan: renama kandidat argumen kategori */
+const pCat = probePlan(planCat, 'Unknown argument "categoryId" on field "productOfferV2" of type "Query".');
+check(pCat && pCat.renamed && pCat.renamed.from === 'categoryId' && pCat.renamed.to === 'categoryid', 'probe: categoryId ditolak → rename ke categoryid');
+check(pCat && pCat.plan && pCat.plan.args.some((a) => a.name === 'categoryid' && a.value === 100640), 'probe: rename mempertahankan nilai');
+const pCat2 = probePlan(pCat.plan, 'Unknown argument "categoryid" on field "productOfferV2" of type "Query".');
+check(pCat2 && pCat2.renamed && pCat2.renamed.to === 'catId', 'probe: kategori kedua ditolak → catId');
+let planCatExhausted = pCat2.plan;
+for (const nm of ['catId']) {
+  const r = probePlan(planCatExhausted, `Unknown argument "${nm}" on field "productOfferV2" of type "Query".`);
+  planCatExhausted = r.plan;
+}
+const pCat3 = probePlan(planCatExhausted, 'Unknown argument "catid" on field "productOfferV2" of type "Query".');
+check(pCat3 && pCat3.unsupported === 'catid' && !pCat3.plan.args.some((a) => a.logical === 'category'), 'probe: semua kandidat kategori habis → argumen dilepas + unsupported');
+
+/* probePlan: keyword tanpa kandidat lain */
+const pKw = probePlan(planKw, 'Unknown argument "keyword" on field "productOfferV2" of type "Query".');
+check(pKw && pKw.unsupported === 'keyword' && !pKw.plan.args.some((a) => a.logical === 'keyword'), 'probe: keyword ditolak → dilepas + unsupported');
+
+/* logicalNameOf */
+check(logicalNameOf('categoryId') === 'category', 'logical: categoryId → category');
+check(logicalNameOf('catid') === 'category', 'logical: catid → category');
+check(logicalNameOf('keyword') === 'keyword', 'logical: keyword → keyword');
+check(logicalNameOf('listType') === null, 'logical: listType → null');
 
 /* extractNodes */
 check(extractNodes({ nodes: [1, 2] }).length === 2, 'extractNodes: nodes');

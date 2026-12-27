@@ -254,11 +254,11 @@
               </div>
               <div id="syncStatusBody" class="status-body">Memuat…</div>
               <hr class="sep">
-              <h3>Impor file JSON</h3>
-              <p class="panel-sub">Kalau kirim langsung ke localhost terblokir, skrip tadi mengunduh file <code>xtra-radar-sync-….json</code>. Unggah file itu di sini (atau file payload lain dengan format sama).</p>
-              <input type="file" id="importFileInput" accept="application/json,.json" class="hidden">
+              <h3>Impor file JSON / CSV</h3>
+              <p class="panel-sub">Kalau kirim langsung ke localhost terblokir, skrip tadi mengunduh file <code>xtra-radar-sync-….json</code>. Unggah file itu di sini. File <strong>CSV</strong> dari riset lain juga diterima: baris pertama = header, kolom wajib <code>nama produk</code> (atau <code>name</code>); opsional: <code>id, harga, komisi, terjual, rating, toko, link produk</code> (delimiter koma/titik koma/tab terdeteksi otomatis).</p>
+              <input type="file" id="importFileInput" accept="application/json,.json,text/csv,.csv" class="hidden">
               <div class="btn-row">
-                <button type="button" class="btn btn-ghost" id="btnImportFile">Pilih &amp; impor file JSON…</button>
+                <button type="button" class="btn btn-ghost" id="btnImportFile">Pilih &amp; impor file JSON / CSV…</button>
               </div>
               <div id="importResult" class="import-result hidden" role="status"></div>
             </section>
@@ -271,6 +271,20 @@
                 </div>
               </div>
               <div id="openApiStatus" class="status-body">Memeriksa…</div>
+              <div class="api-form">
+                <label class="api-field">
+                  <span>Keyword (opsional)</span>
+                  <input type="text" id="openApiKeyword" class="api-input" placeholder="mis. tas ransel" maxlength="100" autocomplete="off">
+                </label>
+                <label class="api-field">
+                  <span>ID kategori (opsional)</span>
+                  <input type="number" id="openApiCategoryId" class="api-input" placeholder="mis. 100640" min="1" step="1">
+                </label>
+                <label class="api-field api-field-sm">
+                  <span>Maks produk</span>
+                  <input type="number" id="openApiMaxProducts" class="api-input" value="500" min="1" max="1000" step="1">
+                </label>
+              </div>
               <div class="btn-row">
                 <button type="button" class="btn btn-ghost" id="btnOpenApiTest">Tes Koneksi</button>
                 <button type="button" class="btn btn-ghost" id="btnOpenApiSync">Sinkron via Open API</button>

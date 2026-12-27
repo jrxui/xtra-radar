@@ -171,6 +171,7 @@ function sourceLabelShort(source) {
   switch (String(source || '')) {
     case 'dashboard-komisi-xtra': return 'Dashboard Komisi XTRA';
     case 'openapi-product-offer': return 'Open API';
+    case 'import-csv': return 'Impor CSV';
     case 'import-file': return 'Impor file';
     default: return source || 'Tidak diketahui';
   }
@@ -220,7 +221,7 @@ function ingestPayload(store, payload) {
   }
 
   const sourceInput = Array.isArray(payload) ? 'import-file' : String(payload.source || 'import-file');
-  const source = sourceInput === 'dashboard-komisi-xtra' || sourceInput === 'openapi-product-offer' || sourceInput === 'import-file'
+  const source = sourceInput === 'dashboard-komisi-xtra' || sourceInput === 'openapi-product-offer' || sourceInput === 'import-csv' || sourceInput === 'import-file'
     ? sourceInput
     : 'import-file';
 

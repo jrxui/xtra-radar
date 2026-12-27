@@ -35,6 +35,7 @@ loadDotEnv(path.join(ROOT, '.env'));
 const { loadStore, ingestPayload, sourceLabelShort } = require('./src/store');
 const { computeDataset } = require('./src/scoring');
 const { fetchProductOffers, testConnection, getCredentials, OpenApiError } = require('./src/openapi');
+const { parseCsvProducts } = require('./src/csv');
 
 const PORT = Number(process.env.PORT) || 8787;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -178,6 +179,32 @@ function readJsonBody(req) {
   });
 }
 
+function readTextBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let aborted = false;
+    req.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        aborted = true;
+        const err = new Error('Ukuran payload terlalu besar (maks 15 MB).');
+        err.code = 'TOO_LARGE';
+        reject(err);
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (!aborted) resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    req.on('error', (err) => {
+      if (!aborted) reject(err);
+    });
+  });
+}
+
 function serveStatic(req, res, pathname) {
   let rel = decodeURIComponent(pathname);
   if (rel === '/' || rel === '') rel = '/index.html';
@@ -278,6 +305,66 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    if (method === 'POST' && pathname === '/api/ingest/csv') {
+      let text;
+      try {
+        text = await readTextBody(req);
+      } catch (err) {
+        return sendJson(res, err.code === 'TOO_LARGE' ? 413 : 400, { ok: false, error: err.code || 'BAD_REQUEST', message: err.message });
+      }
+      let parsed;
+      try {
+        parsed = parseCsvProducts(text);
+      } catch (err) {
+        return sendJson(res, 400, { ok: false, error: 'CSV_PARSE_FAILED', message: err.message || String(err) });
+      }
+      if (!parsed.ok) {
+        return sendJson(res, 400, { ok: false, error: parsed.error, message: parsed.message });
+      }
+      if (!parsed.products.length) {
+        return sendJson(res, 400, {
+          ok: false,
+          error: 'NO_VALID_ROWS',
+          message: `Tidak ada baris produk valid (butuh kolom nama produk).${parsed.errors.length ? ` Contoh: ${parsed.errors.join(' ')}` : ''}`
+        });
+      }
+      try {
+        const payload = {
+          source: 'import-csv',
+          capturedAt: new Date().toISOString(),
+          meta: {
+            note: `Impor CSV — ${parsed.totalRows} baris, delimiter "${parsed.delimiter}", field terpeta: ${parsed.mappedFields.join(', ')}`.slice(0, 300),
+            collectorVersion: 'csv-1.0'
+          },
+          products: parsed.products
+        };
+        const result = ingestPayload(store, payload);
+        dataset = computeNow();
+        return sendJson(res, 200, syncSummary({
+          ingested: result.ingested,
+          skipped: result.skipped,
+          duplicates: result.duplicates,
+          alreadyExists: !!result.alreadyExists,
+          csv: {
+            totalRows: parsed.totalRows,
+            delimiter: parsed.delimiter,
+            mappedFields: parsed.mappedFields,
+            rowErrors: parsed.errors
+          },
+          snapshot: {
+            id: result.snapshot.id,
+            source: result.snapshot.source,
+            sourceLabel: result.snapshot.sourceLabel,
+            capturedAt: result.snapshot.capturedAt,
+            productCount: result.snapshot.productCount,
+            partial: result.snapshot.meta.partial
+          }
+        }));
+      } catch (err) {
+        return sendJson(res, err.code === 'BAD_PAYLOAD' ? 400 : 500, { ok: false, error: err.code || 'INGEST_FAILED', message: err.message });
+      }
+    }
+
     if (method === 'POST' && pathname === '/api/sync/openapi/test') {
       let body = {};
       try { body = await readJsonBody(req); } catch (_) { body = {}; }
@@ -314,7 +401,18 @@ const server = http.createServer(async (req, res) => {
       }
       try {
         const maxProducts = Number(body.maxProducts) > 0 ? Math.min(1000, Number(body.maxProducts)) : 500;
-        const fetched = await fetchProductOffers({ maxProducts, pageSize: 50 });
+        const keyword = typeof body.keyword === 'string' ? body.keyword.trim().slice(0, 100) : '';
+        let categoryId = null;
+        if (body.categoryId != null && String(body.categoryId).trim() !== '') {
+          const n = Number(String(body.categoryId).trim());
+          if (Number.isInteger(n) && n > 0) categoryId = n;
+        }
+        const fetched = await fetchProductOffers({
+          maxProducts,
+          pageSize: 50,
+          keyword: keyword || null,
+          categoryId
+        });
         if (!fetched.products.length) {
           return sendJson(res, 502, { ok: false, error: 'EMPTY', message: 'Open API tidak mengembalikan produk.' });
         }
@@ -345,7 +443,8 @@ const server = http.createServer(async (req, res) => {
             partial: result.snapshot.meta.partial
           },
           queryField: fetched.queryField,
-          fieldsUsed: fetched.fieldsUsed
+          fieldsUsed: fetched.fieldsUsed,
+          applied: fetched.applied
         }));
       } catch (err) {
         if (err instanceof OpenApiError) {

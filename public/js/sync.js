@@ -128,52 +128,72 @@
     }
   }
 
-  /* ----------------------------- import file ----------------------------- */
+  /* ----------------------------- import file (JSON / CSV) ----------------------------- */
   async function handleImport(file) {
     const box = $('#importResult');
     const input = $('#importFileInput');
     if (!box) return;
     box.classList.remove('hidden', 'ok', 'err');
-    box.textContent = `Membaca ${file.name}…`;
+    const fail = (msg) => {
+      box.classList.remove('ok');
+      box.classList.add('err');
+      box.textContent = msg;
+    };
     if (file.size > 15 * 1024 * 1024) {
-      box.classList.add('err');
-      box.textContent = 'File terlalu besar (maks 15 MB).';
+      fail('File terlalu besar (maks 15 MB).');
       if (input) input.value = '';
       return;
     }
-    let payload;
+    const isCsv = /\.csv$/i.test(file.name || '');
     try {
-      payload = JSON.parse(await file.text());
-    } catch (err) {
-      box.classList.add('err');
-      box.textContent = `File bukan JSON yang valid: ${err.message || err}`;
-      if (input) input.value = '';
-      return;
-    }
-    const validShape = Array.isArray(payload) || (payload && typeof payload === 'object' && Array.isArray(payload.products));
-    if (!validShape) {
-      box.classList.add('err');
-      box.textContent = 'Format tidak dikenali. Butuh array produk atau objek { "products": [ ... ] } — sama seperti payload hasil collector.';
-      if (input) input.value = '';
-      return;
-    }
-    box.textContent = 'Mengirim data ke server lokal…';
-    try {
-      const json = await XR.fetchJson('/api/ingest', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      const s = json.summary || {};
-      await XR.loadData();
-      box.classList.add('ok');
-      box.innerHTML = `<strong>Berhasil diimpor:</strong> ${fmtInt(json.ingested)} produk${json.alreadyExists ? ' (snapshot sudah ada, tidak digandakan)' : ''}. Radar menampilkan ${fmtInt(s.trackedCount)} produk · ${fmtInt(s.trendingCount)} trending · ${fmtInt(s.potentialCount)} berpotensi · snapshot ke-${fmtInt(s.snapshotCount)}.`;
+      box.textContent = `Membaca ${file.name}…`;
+      const text = await file.text();
+      let json;
+      if (isCsv) {
+        box.textContent = 'Mengurai CSV & mengirim ke server lokal…';
+        json = await XR.fetchJson('/api/ingest/csv', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/csv; charset=utf-8' },
+          body: text
+        });
+        const s = json.summary || {};
+        const c = json.csv || {};
+        await XR.loadData();
+        const rowErr = Array.isArray(c.rowErrors) && c.rowErrors.length
+          ? ` ${fmtInt(c.rowErrors.length)} baris dilewati (contoh: ${esc(c.rowErrors[0])})`
+          : '';
+        box.classList.remove('err');
+        box.classList.add('ok');
+        box.innerHTML = `<strong>Impor CSV berhasil:</strong> ${fmtInt(json.ingested)} produk dari ${fmtInt(c.totalRows)} baris data (delimiter "${esc(String(c.delimiter || '?'))}"). Radar menampilkan ${fmtInt(s.trackedCount)} produk · snapshot ke-${fmtInt(s.snapshotCount)}.${rowErr}`;
+        toast('Impor CSV berhasil. Radar 100 diperbarui.');
+      } else {
+        let payload;
+        try {
+          payload = JSON.parse(text);
+        } catch (_) {
+          throw new Error('File bukan JSON yang valid. Untuk data riset berkolom, gunakan ekstensi .csv — header dideteksi otomatis.');
+        }
+        const validShape = Array.isArray(payload) || (payload && typeof payload === 'object' && Array.isArray(payload.products));
+        if (!validShape) {
+          throw new Error('Format tidak dikenali. Butuh array produk atau objek { "products": [ ... ] } — sama seperti payload hasil collector.');
+        }
+        box.textContent = 'Mengirim data ke server lokal…';
+        json = await XR.fetchJson('/api/ingest', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const s = json.summary || {};
+        await XR.loadData();
+        box.classList.remove('err');
+        box.classList.add('ok');
+        box.innerHTML = `<strong>Berhasil diimpor:</strong> ${fmtInt(json.ingested)} produk${json.alreadyExists ? ' (snapshot sudah ada, tidak digandakan)' : ''}. Radar menampilkan ${fmtInt(s.trackedCount)} produk · ${fmtInt(s.trendingCount)} trending · ${fmtInt(s.potentialCount)} berpotensi · snapshot ke-${fmtInt(s.snapshotCount)}.`;
+        toast('Impor berhasil. Radar 100 diperbarui.');
+      }
       XR.setTab('radar');
       window.scrollTo({ top: 0, behavior: 'smooth' });
-      toast('Impor berhasil. Radar 100 diperbarui.');
     } catch (err) {
-      box.classList.add('err');
-      box.textContent = `Gagal mengimpor: ${(err && err.message) || 'kesalahan tidak diketahui'}`;
+      fail(`Gagal mengimpor: ${(err && err.message) || 'kesalahan tidak diketahui'}`);
     } finally {
       if (input) input.value = '';
     }
@@ -284,17 +304,34 @@
         apiBox.textContent = 'Menghubungi Open API Shopee…';
       }
       try {
+        const kwEl = $('#openApiKeyword');
+        const catEl = $('#openApiCategoryId');
+        const maxEl = $('#openApiMaxProducts');
+        const body = { maxProducts: 500 };
+        if (maxEl && Number(maxEl.value) > 0) body.maxProducts = Math.min(1000, Math.round(Number(maxEl.value)));
+        if (kwEl && kwEl.value.trim()) body.keyword = kwEl.value.trim();
+        if (catEl && String(catEl.value).trim() !== '') body.categoryId = String(catEl.value).trim();
         const json = await XR.fetchJson('/api/sync/openapi', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ maxProducts: 500 })
+          body: JSON.stringify(body)
         });
         const s = json.summary || {};
         await XR.loadData();
         if (apiBox) {
           apiBox.classList.add('ok');
+          const applied = json.applied || {};
+          const filterBits = [];
+          if (applied.keyword) filterBits.push(`keyword "${esc(applied.keyword)}" diterapkan`);
+          else if (body.keyword) filterBits.push('keyword tidak didukung API — daftar default dipakai');
+          if (applied.categoryId) filterBits.push(`kategori ${fmtInt(applied.categoryId)} diterapkan`);
+          else if (body.categoryId) filterBits.push('ID kategori tidak didukung API — daftar default dipakai');
+          if (Array.isArray(applied.unsupported) && applied.unsupported.length) {
+            filterBits.push(`argumen ditolak API (dilepas otomatis): ${esc(applied.unsupported.join(', '))}`);
+          }
           apiBox.innerHTML = `<strong>Sinkron Open API selesai:</strong> ${fmtInt(json.ingested)} produk diterima. Radar menampilkan ${fmtInt(s.trackedCount)} produk · snapshot ke-${fmtInt(s.snapshotCount)}.` +
-            (json.queryField ? ` Query <code>${esc(json.queryField)}</code> · ${fmtInt(json.fieldsUsed)} field aktif diterima server.` : '');
+            (json.queryField ? ` Query <code>${esc(json.queryField)}</code> · ${fmtInt(json.fieldsUsed)} field aktif diterima server.` : '') +
+            (filterBits.length ? `<br><small>${filterBits.join(' · ')}.</small>` : '');
         }
         XR.setTab('radar');
         window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -475,6 +475,8 @@ function sourceLabel(source) {
       return 'Dashboard Shopee Affiliate — tab Komisi XTRA';
     case 'openapi-product-offer':
       return 'Shopee Affiliate Open API (productOfferV2)';
+    case 'import-csv':
+      return 'Impor file CSV';
     case 'import-file':
       return 'Impor file JSON';
     default:

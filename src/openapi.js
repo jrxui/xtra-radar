@@ -4,11 +4,12 @@
  * Klien Shopee Affiliate Open API (GraphQL) — tanpa dependency.
  *
  * Ciri khusus: tidak perlu screenshot atau pencocokan skema manual.
- * Jika server menolak field/argumen yang tidak dikenal, klien menghapusnya
- * otomatis berdasarkan pesan error GraphQL lalu mencoba ulang (probing).
- * Jika nama field offer berbeda dari perkiraan, klien mencoba introspeksi
- * (__schema) untuk menemukannya. Konfigurasi query yang berhasil dipakai
- * di-cache selama proses server hidup.
+ * - Field/argumen yang ditolak server dihapus otomatis dari pesan error GraphQL (probing).
+ * - Argumen opsional (keyword, kategori) punya daftar nama kandidat; nama yang ditolak
+ *   dicoba diganti dengan kandidat berikutnya sebelum akhirnya dilepas.
+ * - Nama field offer yang berbeda dicari lewat introspeksi (__schema).
+ * - Skema yang terbukti (field + pageInfo) di-cache selama proses server hidup;
+ *   hasil probing negatif/renama juga diingat agar tidak mencoba hal yang sama lagi.
  */
 
 const crypto = require('crypto');
@@ -29,7 +30,7 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/* Field & argumen kandidat. Yang ditolak API akan dihapus otomatis lewat probing error. */
+/* Field node kandidat. Yang ditolak API akan dihapus otomatis lewat probing error. */
 const CANDIDATE_FIELDS = [
   'itemId',
   'productName',
@@ -52,22 +53,76 @@ const CANDIDATE_FIELDS = [
   'ctime'
 ];
 
-function defaultPlan() {
+/* Kandidat nama argumen kategori (berurutan; yang ditolak dicoba kandidat berikutnya). */
+const CATEGORY_ARG_CANDIDATES = ['categoryId', 'categoryid', 'catId', 'catid'];
+
+function defaultSchema() {
   return {
     fieldName: 'productOfferV2',
     fields: CANDIDATE_FIELDS.slice(),
-    args: [
-      { name: 'page' },
-      { name: 'limit' },
-      { name: 'listType', value: 2 },
-      { name: 'sortType', value: 1 }
-    ],
     pageInfoFields: ['page', 'limit', 'hasNextPage']
   };
 }
 
+/* Skema yang terbukti diterima API + catatan hasil probing antar-panggilan. */
+let cachedSchema = null;
+const provenUnsupported = new Set();
+const provenRenames = new Map();
+
+/**
+ * Bangun plan query untuk satu permintaan.
+ * opts: { keyword?: string, categoryId?: number }
+ */
+function buildPlan(opts = {}) {
+  const schema = cachedSchema || defaultSchema();
+  const args = [
+    { name: 'page', type: 'Int' },
+    { name: 'limit', type: 'Int' }
+  ];
+  if (!provenUnsupported.has('listType')) args.push({ name: 'listType', type: 'Int', value: 2 });
+  if (!provenUnsupported.has('sortType')) args.push({ name: 'sortType', type: 'Int', value: 1 });
+
+  if (opts.keyword) {
+    if (!provenUnsupported.has('keyword')) {
+      const name = provenRenames.get('keyword') || 'keyword';
+      args.push({
+        name,
+        type: 'String',
+        value: opts.keyword,
+        logical: 'keyword',
+        candidates: ['keyword'],
+        tried: [name]
+      });
+    }
+  }
+  if (opts.categoryId) {
+    if (!provenUnsupported.has('category')) {
+      const cands = CATEGORY_ARG_CANDIDATES.filter((c) => !provenUnsupported.has(c));
+      if (cands.length) {
+        const proven = provenRenames.get('category');
+        const name = proven && cands.includes(proven) ? proven : cands[0];
+        args.push({
+          name,
+          type: 'Int',
+          value: opts.categoryId,
+          logical: 'category',
+          candidates: cands,
+          tried: [name]
+        });
+      }
+    }
+  }
+
+  return {
+    fieldName: schema.fieldName,
+    fields: schema.fields.slice(),
+    args,
+    pageInfoFields: schema.pageInfoFields.slice()
+  };
+}
+
 function buildOfferQuery(plan) {
-  const varDefs = plan.args.map((a) => `$${a.name}: Int`).join(', ');
+  const varDefs = plan.args.map((a) => `$${a.name}: ${a.type || 'Int'}`).join(', ');
   const argList = plan.args.map((a) => `${a.name}: $${a.name}`).join(', ');
   const nodeFields = plan.fields.map((f) => `      ${f}`).join('\n');
   const lines = [
@@ -172,36 +227,45 @@ function classifyGraphQLError(message) {
 }
 
 /**
- * Coba perbaiki plan query berdasarkan pesan error GraphQL.
- * Mengembalikan plan baru, { replaceFieldName: true } (perlu introspeksi), atau null (tidak bisa diperbaiki).
+ * Coba perbaiki plan berdasarkan pesan error GraphQL.
+ * Hasil: { plan? } (field dihapus), { plan, renamed } (argumen ganti kandidat),
+ * { plan, unsupported } (kandidat argumen habis), { replaceFieldName } (introspeksi),
+ * atau null (tidak bisa diperbaiki / bukan error skema).
  */
-function applyGraphQLError(plan, message) {
+function probePlan(plan, message) {
   const info = classifyGraphQLError(message);
-  const next = {
-    fieldName: plan.fieldName,
-    fields: plan.fields.slice(),
-    args: plan.args.slice(),
-    pageInfoFields: plan.pageInfoFields.slice()
-  };
   if (info.kind === 'field') {
     if (info.name === plan.fieldName) return { replaceFieldName: true };
-    if (next.fields.includes(info.name)) {
-      next.fields = next.fields.filter((f) => f !== info.name);
-      return next;
+    if (plan.fields.includes(info.name)) {
+      return { plan: { ...plan, fields: plan.fields.filter((f) => f !== info.name) } };
     }
-    if (next.pageInfoFields.includes(info.name)) {
-      next.pageInfoFields = next.pageInfoFields.filter((f) => f !== info.name);
-      return next;
+    if (plan.pageInfoFields.includes(info.name)) {
+      return { plan: { ...plan, pageInfoFields: plan.pageInfoFields.filter((f) => f !== info.name) } };
     }
     return null;
   }
   if (info.kind === 'argument') {
-    if (next.args.some((a) => a.name === info.name)) {
-      next.args = next.args.filter((a) => a.name !== info.name);
-      return next;
+    const idx = plan.args.findIndex((a) => a.name === info.name);
+    if (idx === -1) return null;
+    const arg = plan.args[idx];
+    const cands = Array.isArray(arg.candidates) && arg.candidates.length ? arg.candidates : [arg.name];
+    const tried = new Set(Array.isArray(arg.tried) ? arg.tried : [arg.name]);
+    tried.add(arg.name);
+    const next = cands.find((c) => !tried.has(c));
+    const args = plan.args.slice();
+    if (next) {
+      args[idx] = { ...arg, name: next, tried: [...tried, next] };
+      return { plan: { ...plan, args }, renamed: { from: info.name, to: next } };
     }
-    return null;
+    return { plan: { ...plan, args: args.filter((_, i) => i !== idx) }, unsupported: info.name };
   }
+  return null;
+}
+
+/** Nama logis dari nama argumen konkret ('categoryId' → 'category', 'keyword' → 'keyword'). */
+function logicalNameOf(argName) {
+  if (argName === 'keyword') return 'keyword';
+  if (CATEGORY_ARG_CANDIDATES.includes(argName)) return 'category';
   return null;
 }
 
@@ -346,20 +410,19 @@ function mapNodeToProduct(node) {
   };
 }
 
-/* Plan query yang sudah terbukti diterima API — dipakai ulang selama proses server hidup. */
-let cachedPlan = null;
-
-async function fetchProductOffers({ maxProducts = 500, pageSize = 50 } = {}) {
+async function fetchProductOffers({ maxProducts = 500, pageSize = 50, keyword = null, categoryId = null } = {}) {
   const creds = getCredentials();
   if (!creds.configured) {
     throw new OpenApiError('Kredensial Open API belum diatur. Isi SHOPEE_APP_ID dan SHOPEE_APP_SECRET di file .env lalu jalankan ulang aplikasi.', { code: 'NO_CREDENTIALS' });
   }
   const limit = Math.max(1, Math.min(50, pageSize));
   const max = Math.max(1, Math.min(1000, maxProducts));
+  const cleanKeyword = typeof keyword === 'string' ? keyword.trim().slice(0, 100) : '';
+  const cleanCategory = Number.isInteger(Number(categoryId)) && Number(categoryId) > 0 ? Number(categoryId) : null;
 
-  let plan = cachedPlan || defaultPlan();
-  let probed = false;      // probing skema hanya dibutuhkan sekali per proses
+  let plan = buildPlan({ keyword: cleanKeyword || null, categoryId: cleanCategory });
   let introspected = false;
+  let probeBudget = 20;
   let page = 1;
   let pagesFetched = 0;
   let hasNext = true;
@@ -379,26 +442,40 @@ async function fetchProductOffers({ maxProducts = 500, pageSize = 50 } = {}) {
         creds
       );
     } catch (err) {
-      // Probing skema otomatis: hapus field/argumen yang ditolak server, lalu coba lagi (halaman 1 saja).
-      const canProbe = err instanceof OpenApiError && err.graphql && !probed && page === 1;
+      // Probing skema otomatis: hapus/ganti field-argumen yang ditolak server, lalu coba lagi.
+      const canProbe = err instanceof OpenApiError && err.graphql && page === 1 && probeBudget > 0;
       if (!canProbe) throw err;
-      const fix = applyGraphQLError(plan, err.message);
-      if (fix && fix.replaceFieldName) {
+      const probe = probePlan(plan, err.message);
+      if (!probe) throw err;
+      probeBudget -= 1;
+      if (probe.replaceFieldName) {
         if (introspected) throw err;
         introspected = true;
         const found = await discoverOfferFieldName(creds);
         if (!found || found === plan.fieldName) throw err;
         plan = { ...plan, fieldName: found };
-        probed = true;
         continue;
       }
-      if (!fix) throw err;
-      plan = fix;
-      probed = true;
+      if (probe.renamed) {
+        const logical = logicalNameOf(probe.renamed.from);
+        if (logical) provenRenames.set(logical, probe.renamed.to);
+      }
+      if (probe.unsupported) {
+        provenUnsupported.add(probe.unsupported);
+        const logical = logicalNameOf(probe.unsupported);
+        if (logical) provenUnsupported.add(logical);
+      }
+      if (probe.plan) plan = probe.plan;
       continue;
     }
 
-    if (!cachedPlan) cachedPlan = plan;
+    if (!cachedSchema) {
+      cachedSchema = {
+        fieldName: plan.fieldName,
+        fields: plan.fields.slice(),
+        pageInfoFields: plan.pageInfoFields.slice()
+      };
+    }
 
     const offer = data[plan.fieldName] || {};
     const nodes = extractNodes(offer);
@@ -418,6 +495,9 @@ async function fetchProductOffers({ maxProducts = 500, pageSize = 50 } = {}) {
     if (hasNext) await sleep(400);
   }
 
+  const keywordApplied = cleanKeyword && plan.args.some((a) => a.logical === 'keyword') ? cleanKeyword : null;
+  const categoryApplied = cleanCategory && plan.args.some((a) => a.logical === 'category') ? cleanCategory : null;
+
   return {
     products,
     pagesFetched,
@@ -426,6 +506,12 @@ async function fetchProductOffers({ maxProducts = 500, pageSize = 50 } = {}) {
     totalNodes,
     queryField: plan.fieldName,
     fieldsUsed: plan.fields.length,
+    argsUsed: plan.args.map((a) => a.name),
+    applied: {
+      keyword: keywordApplied,
+      categoryId: categoryApplied,
+      unsupported: [...provenUnsupported].sort()
+    },
     note: 'Open API tidak memisahkan penjualan 30 hari, tidak menyediakan label Komisi XTRA resmi, dan tidak menyediakan stok; field sales dipakai sebagai proxy penjualan.'
   };
 }
@@ -438,18 +524,15 @@ async function testConnection() {
   }
   const started = Date.now();
   const result = await fetchProductOffers({ maxProducts: 1, pageSize: 1 });
-  const plan = cachedPlan || defaultPlan();
   const sample = result.products[0] || null;
   return {
     endpoint: ENDPOINT,
     appIdHint: creds.appId.slice(0, 4) + '…',
     latencyMs: Date.now() - started,
     pagesFetched: result.pagesFetched,
-    queryField: plan.fieldName,
-    fieldsUsed: plan.fields.length,
-    args: plan.args.map((a) => a.name),
-    pageInfoFields: plan.pageInfoFields.slice(),
-    droppedFields: CANDIDATE_FIELDS.filter((f) => !plan.fields.includes(f)),
+    queryField: result.queryField,
+    fieldsUsed: result.fieldsUsed,
+    argsUsed: result.argsUsed,
     sample: sample
       ? { id: sample.id, name: sample.name.slice(0, 80), price: sample.price, commissionRate: sample.commissionRate }
       : null
@@ -463,10 +546,13 @@ module.exports = {
   sign,
   sleep,
   CANDIDATE_FIELDS,
-  defaultPlan,
+  CATEGORY_ARG_CANDIDATES,
+  defaultSchema,
+  buildPlan,
   buildOfferQuery,
   classifyGraphQLError,
-  applyGraphQLError,
+  probePlan,
+  logicalNameOf,
   discoverOfferFieldName,
   extractNodes,
   nextHasNext,

@@ -45,6 +45,16 @@ Data dari collector tidak berisi kredensial/sesi login; hanya ringkasan metrik p
 
 Dashboard Shopee Affiliate memuat daftar produk dari endpoint internal `/api/v3/offer/product/list` dengan sesi login browser. XtraRadar memanfaatkan sesi yang **sudah kamu miliki** lewat skrip di Console — tidak ada scraper terpisah, tidak ada cookie yang disalin keluar, dan tidak ada klaim akses Open API resmi tanpa kredensial.
 
+### Impor CSV (data riset eksternal)
+
+Selain JSON hasil collector, panel **Sinkron & Metode** menerima file **CSV** dari riset lain (Excel/Google Sheets → "Save as CSV"):
+
+- Baris pertama = header. Kolom **wajib**: `name` / `nama produk`. Kolom opsional yang dikenal: `id`, `price`/`harga`, `commissionRate`/`komisi` (persen), `commission`/estimasi komisi (rupiah), `sold`/`terjual`, `historicalSold`/total terjual, `ratingStar`/rating (mis. `4.8/5`), `reviewCount`/ulasan, `shopName`/toko, `productLink`/link produk, `imageUrl`/gambar, `stock`/stok, `category`/kategori.
+- Delimiter **koma, titik koma, atau tab** terdeteksi otomatis; field berkutip, escape `""`, CRLF, dan BOM didukung.
+- Angka dinormalkan: `Rp50.000`, `12.000.00`, `12,000.00`, `8,5%` semua terbaca benar.
+- Tanpa kolom `id`, dibuatkan id sintetis stabil (hash nama+link) sehingga impor ulang file yang sama tidak menduplikasi katalog.
+- Baris tanpa nama dilewati dan dilaporkan; snapshot hasil impor berlabel **Impor CSV** dan menjadi snapshot terbaru yang ditampilkan radar (snapshot lama tetap tersimpan di `data/store.json`).
+
 ---
 
 ## 3. Open API resmi (opsional, butuh kredensial) — tanpa screenshot
@@ -54,9 +64,11 @@ Jika akunmu punya akses Open API Affiliate (menu **Open API** di dashboard Shope
 1. Salin **App ID** dan **App Secret** dari menu Open API dashboard — cukup copy-paste, tidak perlu screenshot.
 2. Salin `.env.example` menjadi `.env`, isi `SHOPEE_APP_ID` dan `SHOPEE_APP_SECRET`, lalu jalankan ulang `node server.js`.
 3. Klik **Tes Koneksi** di panel Open API: mengambil 1 produk + probing skema otomatis. Hasil diagnostik (endpoint, App ID hint, latensi, query/field aktif, produk contoh) tampil di panel.
-4. Jika tes OK, klik **Sinkron via Open API** (default 500 produk; endpoint `https://open-api.affiliate.shopee.co.id/graphql`, signature SHA-256 dari `appId + timestamp + payload + appSecret`).
+4. Isi filter bila perlu — **Keyword** (teks), **ID kategori** (angka), **Maks produk** (1–1000, default 500) — lalu klik **Sinkron via Open API**. Endpoint `https://open-api.affiliate.shopee.co.id/graphql`, signature SHA-256 dari `appId + timestamp + payload + appSecret`.
 
 **Probing skema otomatis (tanpa pencocokan skema manual):** jika server menolak field/argumen kandidat (`Cannot query field "X"`, `Unknown argument "X"`), klien menghapusnya otomatis lalu mencoba ulang; jika nama field offer berbeda, klien mencoba introspeksi (`__schema`). Konfigurasi query yang berhasil dipakai di-cache selama server hidup.
+
+**Filter keyword/kategori:** klien mencoba nama argumen yang paling umum (`keyword`; kategori: `categoryId` → `categoryid` → `catId` → `catid`) dan merotasi kandidat saat yang pertama ditolak. Jika filter tidak didukung API, daftar default dikembalikan dan hasil sinkron **menyatakan filter mana yang benar-benar diterapkan** — tidak gagal diam-diam.
 
 **Diagnosa error Open API** (semuanya ditampilkan di panel, tidak perlu screenshot):
 
@@ -118,7 +130,7 @@ Produk dengan harga 0, komisi 0%, atau stok 0 dikeluarkan dari peringkat. `sold`
 - **Radar 100** — tabel 100 produk teratas: pencarian, filter kategori, filter label (`Sedang Trending`, `Berpotensi Trending`, `Bertumbuh`, `Stabil`, `Cocok Momen`), 10 opsi urutan, pagination 20/50/100, ekspor CSV sesuai filter aktif.
 - **Peluang Trending** — dua gelombang: kartu *Sedang Trending* (momentum terkuat) dan *Berpotensi Trending* (kandidat berikutnya), plus *Cocok Momen* musiman.
 - **Wawasan** — sebaran kategori, komposisi label, konteks musim & hitung mundur, pemimpin komisi per penjualan, serta batasan data.
-- **Sinkron & Metode** — panduan + skrip collector siap salin, status snapshot, impor JSON, status Open API, bobot skor lengkap.
+- **Sinkron & Metode** — panduan + skrip collector siap salin, status snapshot, impor JSON/CSV, status Open API (filter keyword/kategori + tes koneksi), bobot skor lengkap.
 - **Drawer detail produk** — skor & rinciannya, alasan, risiko, metrik, riwayat `sold` antar-snapshot (grafik), simulator komisi (unit/bulan), link produk/afiliasi + tombol salin.
 
 Tombol `/` memfokuskan kotak pencarian saat berada di tab Radar. Tekan `Esc` untuk menutup drawer.
@@ -137,8 +149,9 @@ Server bind ke `127.0.0.1` (hanya komputer ini), default port `8787`.
 | GET | `/api/products/:id` | Detail satu produk (skor, alasan, risiko, riwayat) |
 | GET | `/api/sync/snippet` | Skrip collector dashboard (URL aplikasi sudah disuntikkan) |
 | POST | `/api/ingest` | Simpan payload `{ source, capturedAt, meta, products }` atau array produk |
+| POST | `/api/ingest/csv` | Simpan dari body CSV mentah (header dipetakan otomatis, id sintetis bila tanpa kolom id) |
 | POST | `/api/sync/openapi/test` | Tes koneksi + probing skema Open API (1 produk, tanpa menyimpan snapshot) |
-| POST | `/api/sync/openapi` | Sinkron via Open API (butuh kredensial `.env`) |
+| POST | `/api/sync/openapi` | Sinkron via Open API (butuh kredensial `.env`; opsional `keyword`, `categoryId`, `maxProducts`) |
 
 Penyimpanan: `data/store.json` berisi `catalog` (produk ternormalisasi) dan `snapshots` (maks. 150 snapshot terakhir; tiap snapshot menyimpan metrik ringkas per produk). Hapus file ini untuk memulai dari nol. Format payload impor sama dengan yang dihasilkan collector; produk minimal butuh `id` dan `name`.
 
@@ -152,6 +165,8 @@ Penyimpanan: `data/store.json` berisi `catalog` (produk ternormalisasi) dan `sna
 | Collector gagal mengirim ke localhost | Normal bila browser memblokir; pakai file JSON yang otomatis terunduh lewat **Impor file JSON** |
 | Dashboard redirect ke `verify/traffic/error` | Terlalu cepat/terlalu banyak request. Tunggu beberapa menit, buka ulang dashboard, jalankan collector apa adanya (jangan kurangi jeda) |
 | Impor JSON ditolak | Pastikan file `xtra-radar-sync-….json` utuh (bukan file lain) dan ukurannya < 15 MB |
+| Impor CSV ditolak | Pastikan baris pertama header dan ada kolom `name`/`nama produk`. Delimiter (koma/titik koma/tab) terdeteksi otomatis; pesan error menyebut penyebabnya (`NO_HEADER`, `NO_ROWS`, `EMPTY`) |
+| Keyword/kategori Open API tidak berpengaruh | API kemungkinan tidak mendukung argumen tersebut — hasil sinkron menyatakan "tidak didukung API — daftar default dipakai" |
 | "Belum ada snapshot" / data tidak berubah | Setelah impor langsung pindah ke Radar 100; jika mengirim langsung, klik **Muat ulang tampilan** atau muat ulang halaman |
 | Gambar produk tidak tampil | Beberapa host gambar memblokir hotlink; kartu tetap menampilkan inisial dan seluruh data teks |
 | Ingin mulai dari nol | Hentikan server, hapus `data/store.json`, jalankan lagi |
@@ -169,7 +184,8 @@ xtra-radar/
 │  ├─ categories.js           # Klasifikasi kategori & konteks musim (heuristik)
 │  ├─ scoring.js              # Normalisasi, persentil, skor Tren/Potensi/Radar, label
 │  ├─ store.js                # Baca/tulis store.json, normalisasi produk, ingest
-│  └─ openapi.js              # Klien Open API + probing skema otomatis + retry + diagnostik
+│  ├─ csv.js                  # Parser CSV (delimiter otomatis, header ID/EN, id sintetis)
+│  └─ openapi.js              # Klien Open API + probing skema/argumen + retry + diagnostik
 ├─ collector/
 │  └─ dashboard-sync.js       # Skrip Console untuk dashboard Komisi XTRA (list_type=7)
 ├─ public/
@@ -179,7 +195,8 @@ xtra-radar/
 │  └─ js/                     # core, radar, insights, drawer, sync, boot (vanilla JS)
 ├─ scripts/
 │  ├─ check.js                # Pemeriksaan cepat scoring + data tersimpan
-│  └─ check-openapi.js        # Tes offline klien Open API (tanpa kredensial/jaringan)
+│  ├─ check-openapi.js        # Tes offline klien Open API (tanpa kredensial/jaringan)
+│  └─ check-csv.js            # Tes offline parser CSV
 ├─ data/store.json            # Dibuat otomatis saat sinkron/impor
 ├─ .env.example               # Contoh kredensial Open API (opsional)
 ├─ start.bat                  # Jalankan di Windows
