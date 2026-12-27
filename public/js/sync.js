@@ -307,7 +307,7 @@
         const kwEl = $('#openApiKeyword');
         const catEl = $('#openApiCategoryId');
         const maxEl = $('#openApiMaxProducts');
-        const body = { maxProducts: 500 };
+        const body = { maxProducts: 1000 };
         if (maxEl && Number(maxEl.value) > 0) body.maxProducts = Math.min(1000, Math.round(Number(maxEl.value)));
         if (kwEl && kwEl.value.trim()) body.keyword = kwEl.value.trim();
         if (catEl && String(catEl.value).trim() !== '') body.categoryId = String(catEl.value).trim();

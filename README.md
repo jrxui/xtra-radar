@@ -33,7 +33,7 @@ Menu **Sinkron Data** di kanan atas membuka panduan lengkap beserta skrip siap s
 1. Buka [affiliate.shopee.co.id/offer/product_offer](https://affiliate.shopee.co.id/offer/product_offer), pastikan sudah login dan daftar produk tampil. Pilih tab **Komisi XTRA** bila perlu — collector memakai `list_type=7` (tab yang sama).
 2. Tekan `F12` → **Console**. Jika Chrome meminta, ketik `allow pasting` lalu Enter.
 3. Salin skrip dari tombol **Salin skrip** di aplikasi, tempel ke Console, tekan Enter.
-4. Collector menarik hingga **10 halaman × 50 produk = 500 kandidat** dengan jeda acak ±3 detik per halaman (±35–40 detik total) agar tidak memicu proteksi trafik dashboard.
+4. Collector menarik hingga **20 halaman × 50 produk = 1000 kandidat** dengan jeda acak ±3 detik per halaman (±1,5–2 menit total) agar tidak memicu proteksi trafik dashboard. Jika produk di akunmu lebih sedikit, collector berhenti lebih awal secara otomatis.
 5. Setelah selesai:
    - **Jika pengiriman langsung ke localhost berhasil:** muncul `✓ SINKRON BERHASIL` di Console, data langsung tersimpan, dan badge di aplikasi berubah setelah halaman dimuat ulang.
    - **Jika browser memblokir koneksi halaman Shopee → localhost** (umum terjadi karena kebijakan keamanan situs): collector otomatis mengunduh file `xtra-radar-sync-YYYYMMDD-HHMM.json`. Buka aplikasi → **Sinkron & Metode** → **Impor file JSON** → pilih file tadi. Setelah impor berhasil, aplikasi otomatis membuka **Radar 100**.
@@ -64,7 +64,7 @@ Jika akunmu punya akses Open API Affiliate (menu **Open API** di dashboard Shope
 1. Salin **App ID** dan **App Secret** dari menu Open API dashboard — cukup copy-paste, tidak perlu screenshot.
 2. Salin `.env.example` menjadi `.env`, isi `SHOPEE_APP_ID` dan `SHOPEE_APP_SECRET`, lalu jalankan ulang `node server.js`.
 3. Klik **Tes Koneksi** di panel Open API: mengambil 1 produk + probing skema otomatis. Hasil diagnostik (endpoint, App ID hint, latensi, query/field aktif, produk contoh) tampil di panel.
-4. Isi filter bila perlu — **Keyword** (teks), **ID kategori** (angka), **Maks produk** (1–1000, default 500) — lalu klik **Sinkron via Open API**. Endpoint `https://open-api.affiliate.shopee.co.id/graphql`, signature SHA-256 dari `appId + timestamp + payload + appSecret`.
+4. Isi filter bila perlu — **Keyword** (teks), **ID kategori** (angka), **Maks produk** (1–1000, default 1000) — lalu klik **Sinkron via Open API**. Endpoint `https://open-api.affiliate.shopee.co.id/graphql`, signature SHA-256 dari `appId + timestamp + payload + appSecret`.
 
 **Probing skema otomatis (tanpa pencocokan skema manual):** jika server menolak field/argumen kandidat (`Cannot query field "X"`, `Unknown argument "X"`), klien menghapusnya otomatis lalu mencoba ulang; jika nama field offer berbeda, klien mencoba introspeksi (`__schema`). Konfigurasi query yang berhasil dipakai di-cache selama server hidup.
 

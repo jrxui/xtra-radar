@@ -410,7 +410,7 @@ function mapNodeToProduct(node) {
   };
 }
 
-async function fetchProductOffers({ maxProducts = 500, pageSize = 50, keyword = null, categoryId = null } = {}) {
+async function fetchProductOffers({ maxProducts = 1000, pageSize = 50, keyword = null, categoryId = null } = {}) {
   const creds = getCredentials();
   if (!creds.configured) {
     throw new OpenApiError('Kredensial Open API belum diatur. Isi SHOPEE_APP_ID dan SHOPEE_APP_SECRET di file .env lalu jalankan ulang aplikasi.', { code: 'NO_CREDENTIALS' });

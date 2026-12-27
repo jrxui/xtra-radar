@@ -364,7 +364,7 @@
       </div>
       <div class="empty-steps">
         <div class="empty-step"><i>1</i><b>Buka dashboard Shopee Affiliate</b><span>Login seperti biasa, buka menu Penawaran Produk lalu tab Komisi XTRA. Tidak perlu langganan atau alat berbayar.</span></div>
-        <div class="empty-step"><i>2</i><b>Jalankan skrip sinkron</b><span>Salin satu skrip dari tab “Sinkron &amp; Metode” ke Console browser. Skrip menarik hingga 500 kandidat dengan jeda aman ±3 detik.</span></div>
+        <div class="empty-step"><i>2</i><b>Jalankan skrip sinkron</b><span>Salin satu skrip dari tab “Sinkron &amp; Metode” ke Console browser. Skrip menarik hingga 1000 kandidat dengan jeda aman ±3 detik.</span></div>
         <div class="empty-step"><i>3</i><b>Lihat Radar 100</b><span>Skor Radar, label tren, alasan, risiko, simulasi komisi, dan link afiliasi langsung tersusun di halaman ini.</span></div>
       </div>
       <p class="empty-foot">Semua data tersimpan lokal di komputer ini. Angka komisi selalu berupa estimasi, bukan jaminan pendapatan.</p>`;

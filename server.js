@@ -400,7 +400,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
       try {
-        const maxProducts = Number(body.maxProducts) > 0 ? Math.min(1000, Number(body.maxProducts)) : 500;
+        const maxProducts = Number(body.maxProducts) > 0 ? Math.min(1000, Number(body.maxProducts)) : 1000;
         const keyword = typeof body.keyword === 'string' ? body.keyword.trim().slice(0, 100) : '';
         let categoryId = null;
         if (body.categoryId != null && String(body.categoryId).trim() !== '') {
