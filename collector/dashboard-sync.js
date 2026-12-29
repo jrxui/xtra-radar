@@ -5,7 +5,8 @@
  * CARA PAKAI
  * 1. Buka https://affiliate.shopee.co.id/offer/product_offer (pastikan sudah login).
  * 2. Tekan F12 → tab Console. Jika Chrome meminta, ketik "allow pasting" lalu Enter.
- * 3. Tempel seluruh kode ini, tekan Enter. Proses ±1,5–2 menit untuk hingga 1000 produk (20 halaman × 50).
+ * 3. Tempel seluruh kode ini, tekan Enter. Proses hingga ±15 menit untuk 10.000 produk
+ *    (200 halaman × 50); berhenti lebih awal bila produk di akunmu lebih sedikit.
  * 4. Jangan tutup / pindah halaman sampai muncul pesan "SINKRON BERHASIL".
  *
  * Catatan: skrip ini hanya membaca daftar penawaran dari dashboard akunmu sendiri
@@ -20,8 +21,8 @@
   const PAGE_LIMIT = 50;
   const PAGE_DELAY_MIN = 2700;
   const PAGE_DELAY_EXTRA = 700;
-  const MAX_OFFSET = 950; // 20 halaman × 50 = 1000 kandidat
-  const COLLECTOR_VERSION = 'dashboard-1.1';
+  const MAX_OFFSET = 9950; // 200 halaman × 50 = 10.000 kandidat
+  const COLLECTOR_VERSION = 'dashboard-1.2';
 
   const log = (...args) => console.log('%c[XtraRadar]', 'color:#65a30d;font-weight:700', ...args);
   const warn = (...args) => console.warn('[XtraRadar]', ...args);
@@ -188,7 +189,7 @@
       pagesFetched += 1;
       if (pagesFetched === 1) {
         totalReported = toNumber(data.total_count);
-        const usable = Math.min(totalReported > 0 ? totalReported : 1000, MAX_OFFSET + PAGE_LIMIT);
+        const usable = Math.min(totalReported > 0 ? totalReported : 10000, MAX_OFFSET + PAGE_LIMIT);
         pagesExpected = Math.max(1, Math.ceil(usable / PAGE_LIMIT));
         log(`Total dilaporkan: ${totalReported || '—'} produk. Target ${pagesExpected} halaman × ${PAGE_LIMIT}.`);
       }
@@ -241,7 +242,7 @@
   let lastError = null;
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 30000); // payload 1000 produk ±2 MB; localhost tetap cepat
+    const timer = setTimeout(() => ctrl.abort(), 60000); // payload s.d. 10.000 produk ±8 MB
     const res = await fetch(INGEST_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

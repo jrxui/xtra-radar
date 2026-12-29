@@ -2,7 +2,7 @@
   "name": "xtra-radar",
   "version": "1.0.0",
   "private": true,
-  "description": "Dashboard lokal untuk menemukan 100 produk Komisi XTRA Shopee Affiliate yang sedang trending dan berpotensi trending.",
+  "description": "Dashboard lokal untuk menemukan 1000 produk Komisi XTRA Shopee Affiliate (dari hingga 10.000 kandidat) yang sedang trending dan berpotensi trending.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

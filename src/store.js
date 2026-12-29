@@ -9,6 +9,22 @@ const { parseNumber } = require('./csv');
 const DATA_DIR = path.join(__dirname, '..', 'data');
 const STORE_FILE = path.join(DATA_DIR, 'store.json');
 const MAX_SNAPSHOTS = 150;
+// Budget total entri metrik antar-snapshot (±13 MB) — penting saat pool mencapai 10.000 produk.
+const MAX_SNAPSHOT_ENTRIES = 120000;
+
+function trimSnapshots(store) {
+  if (store.snapshots.length > MAX_SNAPSHOTS) {
+    store.snapshots = store.snapshots.slice(store.snapshots.length - MAX_SNAPSHOTS);
+  }
+  const counts = store.snapshots.map((s) => (s.items ? Object.keys(s.items).length : 0));
+  let entries = counts.reduce((a, b) => a + b, 0);
+  let i = 0;
+  while (entries > MAX_SNAPSHOT_ENTRIES && i < store.snapshots.length - 1) {
+    entries -= counts[i];
+    i += 1;
+  }
+  if (i > 0) store.snapshots = store.snapshots.slice(i);
+}
 
 function ensureDataDir() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -318,9 +334,7 @@ function upsertManualProduct(store, raw, opts = {}) {
   };
   store.snapshots.push(snapshot);
   store.snapshots.sort((a, b) => new Date(a.capturedAt).getTime() - new Date(b.capturedAt).getTime());
-  if (store.snapshots.length > MAX_SNAPSHOTS) {
-    store.snapshots = store.snapshots.slice(store.snapshots.length - MAX_SNAPSHOTS);
-  }
+  trimSnapshots(store);
   if (opts.persist !== false) saveStore(store);
 
   return {
@@ -405,8 +419,8 @@ function ingestPayload(store, payload, opts = {}) {
     err.code = 'BAD_PAYLOAD';
     throw err;
   }
-  if (list.length > 5000) {
-    const err = new Error('Terlalu banyak produk dalam satu payload (maks 5000).');
+  if (list.length > 12000) {
+    const err = new Error('Terlalu banyak produk dalam satu payload (maks 12000).');
     err.code = 'BAD_PAYLOAD';
     throw err;
   }
@@ -492,9 +506,7 @@ function ingestPayload(store, payload, opts = {}) {
 
   store.snapshots.push(snapshot);
   store.snapshots.sort((a, b) => new Date(a.capturedAt).getTime() - new Date(b.capturedAt).getTime());
-  if (store.snapshots.length > MAX_SNAPSHOTS) {
-    store.snapshots = store.snapshots.slice(store.snapshots.length - MAX_SNAPSHOTS);
-  }
+  trimSnapshots(store);
   if (opts.persist !== false) saveStore(store);
 
   return { snapshot, ingested: map.size, skipped, duplicates, alreadyExists: false, carriedManual };

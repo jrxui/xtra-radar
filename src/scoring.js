@@ -3,7 +3,7 @@
 const { categorize, getSeasonContext, matchSeasonKeywords, formatDateId } = require('./categories');
 
 const SCORING_VERSION = '1.1';
-const TOP_N = 100;
+const TOP_N = 1000;
 const DAY_MS = 86400000;
 // Angka `sold` di dashboard ditampilkan dibulatkan; nilai 10000 = "10RB+" (batas atas).
 const SOLD_CAP = 10000;

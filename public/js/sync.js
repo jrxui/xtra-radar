@@ -46,7 +46,7 @@
       root.innerHTML = [
         statusRow('Status', 'Belum ada snapshot', 'status-empty'),
         statusRow('Sumber data', '—'),
-        statusRow('Produk di Radar', '0 / 100'),
+        statusRow('Produk di Radar', '0 / 1000'),
         statusRow('Snapshot tersimpan', '0')
       ].join('') + `<div class="hint-box" style="margin-top:12px">Belum ada data untuk ditampilkan. Jalankan <strong>Cara 1</strong> di samping, atau impor file JSON hasil ekspor. Data akan tersimpan di <code>data/store.json</code> di komputer ini.</div>`;
       return;
@@ -59,7 +59,7 @@
       statusRow('Snapshot terakhir', fmtDateTime(meta.capturedAt)),
       statusRow('Kandidat ditarik', `${fmtInt(meta.poolCount)} produk`),
       statusRow('Dianalisis', `${fmtInt(meta.analyzedCount)} eligible · ${fmtInt(meta.excludedCount)} dikecualikan`),
-      statusRow('Ditampilkan di Radar', `${fmtInt(meta.trackedCount)} / ${fmtInt(meta.topN || 100)} produk`),
+      statusRow('Ditampilkan di Radar', `${fmtInt(meta.trackedCount)} / ${fmtInt(meta.topN || 1000)} produk`),
       statusRow('Momentum aktual', `${fmtInt(meta.actualMomentumCount)} produk`, meta.actualMomentumCount > 0 ? 'status-ok' : 'status-warn'),
       statusRow('Momentum proxy', `${fmtInt(meta.proxyMomentumCount)} produk`),
       statusRow('Snapshot tersimpan', `${fmtInt(meta.snapshotCount)}${meta.historySpanDays > 0 ? ` · rentang ${fmtFixed(meta.historySpanDays, 1)} hari` : ''}`),
@@ -165,7 +165,7 @@
         box.classList.remove('err');
         box.classList.add('ok');
         box.innerHTML = `<strong>Impor CSV berhasil:</strong> ${fmtInt(json.ingested)} produk dari ${fmtInt(c.totalRows)} baris data (delimiter "${esc(String(c.delimiter || '?'))}"). Radar menampilkan ${fmtInt(s.trackedCount)} produk · snapshot ke-${fmtInt(s.snapshotCount)}.${rowErr}`;
-        toast('Impor CSV berhasil. Radar 100 diperbarui.');
+        toast('Impor CSV berhasil. Radar 1000 diperbarui.');
       } else {
         let payload;
         try {
@@ -188,7 +188,7 @@
         box.classList.remove('err');
         box.classList.add('ok');
         box.innerHTML = `<strong>Berhasil diimpor:</strong> ${fmtInt(json.ingested)} produk${json.alreadyExists ? ' (snapshot sudah ada, tidak digandakan)' : ''}. Radar menampilkan ${fmtInt(s.trackedCount)} produk · ${fmtInt(s.trendingCount)} trending · ${fmtInt(s.potentialCount)} berpotensi · snapshot ke-${fmtInt(s.snapshotCount)}.`;
-        toast('Impor berhasil. Radar 100 diperbarui.');
+        toast('Impor berhasil. Radar 1000 diperbarui.');
       }
       XR.setTab('radar');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -307,8 +307,8 @@
         const kwEl = $('#openApiKeyword');
         const catEl = $('#openApiCategoryId');
         const maxEl = $('#openApiMaxProducts');
-        const body = { maxProducts: 1000 };
-        if (maxEl && Number(maxEl.value) > 0) body.maxProducts = Math.min(1000, Math.round(Number(maxEl.value)));
+        const body = { maxProducts: 10000 };
+        if (maxEl && Number(maxEl.value) > 0) body.maxProducts = Math.min(10000, Math.round(Number(maxEl.value)));
         if (kwEl && kwEl.value.trim()) body.keyword = kwEl.value.trim();
         if (catEl && String(catEl.value).trim() !== '') body.categoryId = String(catEl.value).trim();
         const json = await XR.fetchJson('/api/sync/openapi', {

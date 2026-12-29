@@ -212,7 +212,7 @@
         <section class="panel span-7">
           <div class="panel-head">
             <div>
-              <h2>Kategori paling ramai di Radar 100</h2>
+              <h2>Kategori paling ramai di radar</h2>
               <p class="panel-sub">Jumlah produk per kategori hasil klasifikasi otomatis, dengan rata-rata komisi dan Skor Radar.</p>
             </div>
           </div>
@@ -248,7 +248,7 @@
             ${themePills ? `<div class="season-pills">${themePills}</div>` : ''}
             ${eventsHtml}
           </div>
-          <p class="small-note" style="margin:12px 0 0">${fmtInt(meta.seasonMatches)} dari ${fmtInt(items.length)} produk di Radar 100 cocok dengan sedikitnya satu kata kunci momen aktif.</p>
+          <p class="small-note" style="margin:12px 0 0">${fmtInt(meta.seasonMatches)} dari ${fmtInt(items.length)} produk di radar cocok dengan sedikitnya satu kata kunci momen aktif.</p>
         </section>
 
         <section class="panel span-7">

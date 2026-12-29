@@ -180,7 +180,7 @@ function intOr(v, fallback) {
  * @returns {{ok:true, products:Array, totalRows:number, skipped:number, errors:Array,
  *            delimiter:string, headers:Array, mappedFields:Array} | {ok:false, error:string, message:string}}
  */
-function parseCsvProducts(text, { maxProducts = 5000 } = {}) {
+function parseCsvProducts(text, { maxProducts = 12000 } = {}) {
   const clean = stripBom(text);
   if (!clean.trim()) {
     return { ok: false, error: 'EMPTY', message: 'File CSV kosong.' };

@@ -1,6 +1,6 @@
-# XtraRadar — Radar 100 Produk Komisi XTRA
+# XtraRadar — Radar 1000 Produk Komisi XTRA
 
-Aplikasi lokal (`http://localhost:8787`) untuk satu pekerjaan: menarik kandidat **Komisi XTRA** dari dashboard Shopee Affiliate milikmu, lalu memilih **100 produk** yang **sedang trending** dan **berpotensi trending berikutnya**.
+Aplikasi lokal (`http://localhost:8787`) untuk satu pekerjaan: menarik kandidat **Komisi XTRA** dari dashboard Shopee Affiliate milikmu (hingga 10.000), lalu memilih **1000 produk** yang **sedang trending** dan **berpotensi trending berikutnya**.
 
 - Tanpa dependency, tanpa biaya, tanpa iklan, tanpa akun tambahan. Cukup Node.js.
 - Data tersimpan lokal di `data/store.json`; tidak dikirim ke server luar.
@@ -33,10 +33,10 @@ Menu **Sinkron Data** di kanan atas membuka panduan lengkap beserta skrip siap s
 1. Buka [affiliate.shopee.co.id/offer/product_offer](https://affiliate.shopee.co.id/offer/product_offer), pastikan sudah login dan daftar produk tampil. Pilih tab **Komisi XTRA** bila perlu — collector memakai `list_type=7` (tab yang sama).
 2. Tekan `F12` → **Console**. Jika Chrome meminta, ketik `allow pasting` lalu Enter.
 3. Salin skrip dari tombol **Salin skrip** di aplikasi, tempel ke Console, tekan Enter.
-4. Collector menarik hingga **20 halaman × 50 produk = 1000 kandidat** dengan jeda acak ±3 detik per halaman (±1,5–2 menit total) agar tidak memicu proteksi trafik dashboard. Jika produk di akunmu lebih sedikit, collector berhenti lebih awal secara otomatis.
+4. Collector menarik hingga **200 halaman × 50 produk = 10.000 kandidat** dengan jeda acak ±3 detik per halaman (hingga ±15 menit total) agar tidak memicu proteksi trafik dashboard. Jika produk di akunmu lebih sedikit, collector berhenti lebih awal secara otomatis. Untuk pool sebesar ini, riwayat snapshot dibatasi budget ±120.000 entri metrik (±13 MB) agar `store.json` tetap sehat.
 5. Setelah selesai:
    - **Jika pengiriman langsung ke localhost berhasil:** muncul `✓ SINKRON BERHASIL` di Console, data langsung tersimpan, dan badge di aplikasi berubah setelah halaman dimuat ulang.
-   - **Jika browser memblokir koneksi halaman Shopee → localhost** (umum terjadi karena kebijakan keamanan situs): collector otomatis mengunduh file `xtra-radar-sync-YYYYMMDD-HHMM.json`. Buka aplikasi → **Sinkron & Metode** → **Impor file JSON** → pilih file tadi. Setelah impor berhasil, aplikasi otomatis membuka **Radar 100**.
+   - **Jika browser memblokir koneksi halaman Shopee → localhost** (umum terjadi karena kebijakan keamanan situs): collector otomatis mengunduh file `xtra-radar-sync-YYYYMMDD-HHMM.json`. Buka aplikasi → **Sinkron & Metode** → **Impor file JSON** → pilih file tadi. Setelah impor berhasil, aplikasi otomatis membuka **Radar 1000**.
 6. **Untuk mengaktifkan momentum aktual:** ulangi sinkronisasi setelah dashboard diperbarui (idealnya jeda 4–24 jam; minimal beberapa jam). Snapshot ke-2 dan seterusnya memungkinkan perbandingan `sold` aktual — tetapi jika belum cukup produk (minimal 3) yang angka `sold`-nya berubah, misalnya dashboard belum memperbarui angka penjualan, skor otomatis tetap memakai proxy. Lakukan secara berkala, mis. 1–2 kali sehari — jangan burst.
 
 Data dari collector tidak berisi kredensial/sesi login; hanya ringkasan metrik produk publik dari daftar penawaranmu.
@@ -64,7 +64,7 @@ Jika akunmu punya akses Open API Affiliate (menu **Open API** di dashboard Shope
 1. Salin **App ID** dan **App Secret** dari menu Open API dashboard — cukup copy-paste, tidak perlu screenshot.
 2. Salin `.env.example` menjadi `.env`, isi `SHOPEE_APP_ID` dan `SHOPEE_APP_SECRET`, lalu jalankan ulang `node server.js`.
 3. Klik **Tes Koneksi** di panel Open API: mengambil 1 produk + probing skema otomatis. Hasil diagnostik (endpoint, App ID hint, latensi, query/field aktif, produk contoh) tampil di panel.
-4. Isi filter bila perlu — **Keyword** (teks), **ID kategori** (angka), **Maks produk** (1–1000, default 1000) — lalu klik **Sinkron via Open API**. Endpoint `https://open-api.affiliate.shopee.co.id/graphql`, signature SHA-256 dari `appId + timestamp + payload + appSecret`.
+4. Isi filter bila perlu — **Keyword** (teks), **ID kategori** (angka), **Maks produk** (1–10.000, default 10.000) — lalu klik **Sinkron via Open API**. Endpoint `https://open-api.affiliate.shopee.co.id/graphql`, signature SHA-256 dari `appId + timestamp + payload + appSecret`.
 
 **Probing skema otomatis (tanpa pencocokan skema manual):** jika server menolak field/argumen kandidat (`Cannot query field "X"`, `Unknown argument "X"`), klien menghapusnya otomatis lalu mencoba ulang; jika nama field offer berbeda, klien mencoba introspeksi (`__schema`). Konfigurasi query yang berhasil dipakai di-cache selama server hidup.
 
@@ -124,7 +124,7 @@ Semua komponen diubah ke **persentil 0–100** di antara kandidat eligible pada 
 - `Bertumbuh` — Skor Tren ≥ 76 atau Skor Potensi ≥ 61.
 - `Stabil` — sisanya.
 
-Dengan 491 kandidat eligible (snapshot 27 Des 2026), Radar 100 terbagi menjadi 31 `Sedang Trending`, 11 `Berpotensi Trending`, 49 `Bertumbuh`, dan 9 `Stabil`.
+Contoh sebaran (snapshot 491 kandidat eligible, 27 Des 2026): 31 `Sedang Trending`, 11 `Berpotensi Trending`, 49 `Bertumbuh`, dan 9 `Stabil`.
 
 **Estimasi komisi:**
 
@@ -139,11 +139,11 @@ Produk dengan harga 0, komisi 0%, atau stok 0 dikeluarkan dari peringkat. `sold`
 
 ## 5. Yang ada di aplikasi
 
-- **Radar 100** — tabel 100 produk teratas: pencarian, filter kategori, filter label (`Sedang Trending`, `Berpotensi Trending`, `Bertumbuh`, `Stabil`, `Cocok Momen`), 10 opsi urutan, pagination 20/50/100, ekspor CSV sesuai filter aktif.
+- **Radar 1000** — tabel 1000 produk teratas: pencarian, filter kategori, filter label (`Sedang Trending`, `Berpotensi Trending`, `Bertumbuh`, `Stabil`, `Cocok Momen`), 10 opsi urutan, pagination 20/50/100/250/500/1000, ekspor CSV sesuai filter aktif.
 - **Peluang Trending** — dua gelombang: kartu *Sedang Trending* (momentum terkuat) dan *Berpotensi Trending* (kandidat berikutnya), plus *Cocok Momen* musiman.
 - **Wawasan** — sebaran kategori, komposisi label, konteks musim & hitung mundur, pemimpin komisi per penjualan, serta batasan data.
 - **Sinkron & Metode** — panduan + skrip collector siap salin, status snapshot, impor JSON/CSV, status Open API (filter keyword/kategori + tes koneksi), **produk manual via link** (skrip grab pasif + form + isi komisi + daftar status), bobot skor lengkap.
-- **Konten** — unduh gambar katalog Radar (ZIP + manifest), impor kumpulan ulasan (JSON/CSV), unduh video ulasan bersama `ULASAN.txt`, dan generator caption heuristik 3 gaya + hashtag. Tombol **Gambar (ZIP)** juga tersedia di toolbar Radar 100.
+- **Konten** — unduh gambar katalog Radar (ZIP + manifest), impor kumpulan ulasan (JSON/CSV), unduh video ulasan bersama `ULASAN.txt`, dan generator caption heuristik 3 gaya + hashtag. Tombol **Gambar (ZIP)** juga tersedia di toolbar Radar.
 - **Drawer detail produk** — skor & rinciannya, alasan, risiko, metrik, riwayat `sold` antar-snapshot (grafik), simulator komisi (unit/bulan), link produk/afiliasi + tombol salin.
 
 Tombol `/` memfokuskan kotak pencarian saat berada di tab Radar. Tekan `Esc` untuk menutup drawer.
@@ -152,11 +152,11 @@ Tombol `/` memfokuskan kotak pencarian saat berada di tab Radar. Tekan `Esc` unt
 
 ## 6. Konten — gambar katalog, video ulasan, caption
 
-Fitur di tab **Konten** (plus tombol **Gambar (ZIP)** di toolbar Radar 100).
+Fitur di tab **Konten** (plus tombol **Gambar (ZIP)** di toolbar Radar).
 
 ### Gambar katalog produk
 
-- **Unduh Gambar Radar (ZIP)** menarik gambar 100 produk dari URL katalog (CDN Shopee) menjadi satu ZIP: `001_<id>_<nama>.<ext>`, …, + `MANIFEST.txt` berisi status OK/GAGAL per gambar.
+- **Unduh Gambar Radar (ZIP)** menarik gambar hingga 1000 produk radar dari URL katalog (CDN Shopee) menjadi satu ZIP: `001_<id>_<nama>.<ext>`, …, + `MANIFEST.txt` berisi status OK/GAGAL per gambar.
 - **Unduh Gambar by URL** (panel Konten): tempel URL gambar apa pun (maks 50 per batch) — dari halaman produk yang Anda kunjungi, hasil skrip capture, atau klik kanan → salin alamat gambar. Server yang mengambil; status per gambar ada di manifest.
 - Butuh internet. Gambar yang gagal diunduh dicatat di manifest; sisanya tetap masuk ZIP.
 
@@ -195,7 +195,7 @@ Server bind ke `127.0.0.1` (hanya komputer ini), default port `8787`.
 |---|---|---|
 | GET | `/api/health` | Cek server |
 | GET | `/api/overview` | Meta, statistik, musim, distribusi, snapshot terbaru, status Open API |
-| GET | `/api/products` | Radar 100 + meta + statistik |
+| GET | `/api/products` | Radar 1000 + meta + statistik |
 | GET | `/api/products/:id` | Detail satu produk (skor, alasan, risiko, riwayat) |
 | GET | `/api/sync/snippet` | Skrip collector dashboard (URL aplikasi sudah disuntikkan) |
 | GET | `/api/sync/snippet-product` | Skrip capture pasif halaman produk (URL aplikasi sudah disuntikkan) |
@@ -234,7 +234,7 @@ Penyimpanan terpisah: `data/reviews.json` (kumpulan ulasan untuk fitur Konten) d
 | Produk manual tidak masuk radar | Komisi 0% / harga 0 → status "Menunggu komisi" / "Cek harga/stok"; isi komisi dari daftar (sumber: dashboard Penawaran Produk) |
 | Link pendek ditolak | `s.shopee.co.id/…` tidak bisa diurai tanpa request ke Shopee — buka dulu sampai redirect, lalu pakai URL akhirnya atau skrip grab |
 | Skrip grab tidak menemukan data produk | Struktur halaman Shopee berubah — gunakan form manual; skrip selalu melaporkan apa yang tidak ditemukan |
-| "Belum ada snapshot" / data tidak berubah | Setelah impor langsung pindah ke Radar 100; jika mengirim langsung, klik **Muat ulang tampilan** atau muat ulang halaman |
+| "Belum ada snapshot" / data tidak berubah | Setelah impor langsung pindah ke Radar 1000; jika mengirim langsung, klik **Muat ulang tampilan** atau muat ulang halaman |
 | Gambar produk tidak tampil | Beberapa host gambar memblokir hotlink; kartu tetap menampilkan inisial dan seluruh data teks |
 | Unduhan gambar (Konten) gagal sebagian | CDN menolak/kedaluwarsa atau produk tanpa URL gambar — status per gambar ada di `MANIFEST.txt` dalam ZIP; coba lagi atau kurangi cakupan |
 | Unduhan video ulasan gagal | URL tidak bisa diakses publik / *signed* kedaluwarsa / melebihi 100 MB — alasan per video ada di `manifest.json`; impor ulang URL yang masih hidup |

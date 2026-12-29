@@ -51,7 +51,7 @@
     try {
       const json = await XR.fetchJson('/api/products/' + encodeURIComponent(id));
       if (state.activeId !== String(id)) return;
-      if (!json || !json.item) throw new Error('Produk tidak ditemukan di Radar 100.');
+      if (!json || !json.item) throw new Error('Produk tidak ditemukan di Radar.');
       renderDrawer(json.item);
     } catch (err) {
       if (state.activeId !== String(id)) return;

@@ -236,7 +236,7 @@
       const validLabels = new Set(['all', 'trending', 'potential', 'growing', 'stable', 'season']);
       if (!validLabels.has(state.label)) state.label = 'all';
       if (!SORT_LABELS[state.sort]) state.sort = 'radar';
-      if (![20, 50, 100].includes(state.pageSize)) state.pageSize = 20;
+      if (![20, 50, 100, 250, 500, 1000].includes(state.pageSize)) state.pageSize = 20;
     }
     renderAll();
   }
@@ -356,16 +356,16 @@
     if (!empty) return;
     empty.innerHTML = `${radarOrb()}
       <div class="eyebrow" style="justify-content:center"><span class="pulse-dot"></span>RADAR KOMISI XTRA · MULAI DARI NOL BIAYA</div>
-      <h1>Temukan <span>100 produk Komisi XTRA</span> yang siap naik lebih dulu.</h1>
-      <p class="lead">XtraRadar belum punya data. Tarik kandidat langsung dari tab <strong>Komisi XTRA</strong> di dashboard Shopee Affiliate-mu (tetap memakai sesi login sendiri), lalu biarkan radar memilih 100 produk dengan skor tren &amp; potensi terbaik.</p>
+      <h1>Temukan <span>1000 produk Komisi XTRA</span> yang siap naik lebih dulu.</h1>
+      <p class="lead">XtraRadar belum punya data. Tarik kandidat langsung dari tab <strong>Komisi XTRA</strong> di dashboard Shopee Affiliate-mu (tetap memakai sesi login sendiri), lalu biarkan radar memilih 1000 produk dengan skor tren &amp; potensi terbaik.</p>
       <div class="empty-actions">
         <button type="button" class="btn btn-primary btn-lg" data-goto="sinkron">Mulai Sinkron Data →</button>
         <button type="button" class="btn btn-ghost btn-lg" data-goto="sinkron" data-scroll="methodPanel">Lihat metode skor</button>
       </div>
       <div class="empty-steps">
         <div class="empty-step"><i>1</i><b>Buka dashboard Shopee Affiliate</b><span>Login seperti biasa, buka menu Penawaran Produk lalu tab Komisi XTRA. Tidak perlu langganan atau alat berbayar.</span></div>
-        <div class="empty-step"><i>2</i><b>Jalankan skrip sinkron</b><span>Salin satu skrip dari tab “Sinkron &amp; Metode” ke Console browser. Skrip menarik hingga 1000 kandidat dengan jeda aman ±3 detik.</span></div>
-        <div class="empty-step"><i>3</i><b>Lihat Radar 100</b><span>Skor Radar, label tren, alasan, risiko, simulasi komisi, dan link afiliasi langsung tersusun di halaman ini.</span></div>
+        <div class="empty-step"><i>2</i><b>Jalankan skrip sinkron</b><span>Salin satu skrip dari tab “Sinkron &amp; Metode” ke Console browser. Skrip menarik hingga 10.000 kandidat dengan jeda aman ±3 detik (berhenti lebih awal bila lebih sedikit).</span></div>
+        <div class="empty-step"><i>3</i><b>Lihat Radar 1000</b><span>Skor Radar, label tren, alasan, risiko, simulasi komisi, dan link afiliasi langsung tersusun di halaman ini.</span></div>
       </div>
       <p class="empty-foot">Semua data tersimpan lokal di komputer ini. Angka komisi selalu berupa estimasi, bukan jaminan pendapatan.</p>`;
   }
@@ -417,7 +417,7 @@
     el.innerHTML = `
       <div class="kpi">
         <div class="kpi-label"><span class="kpi-icon">◎</span>Produk di Radar</div>
-        <div class="kpi-value">${fmtInt(st.trackedCount)}<small>/ 100</small></div>
+        <div class="kpi-value">${fmtInt(st.trackedCount)}<small>/${fmtInt(meta.topN || 1000)}</small></div>
         <div class="kpi-sub">${fmtInt(meta.analyzedCount)} kandidat eligible dari ${fmtInt(meta.poolCount)} ditarik</div>
       </div>
       <div class="kpi accent-orange">
@@ -463,7 +463,7 @@
     }
     el.classList.add('ok');
     if (actual > 0) {
-      el.innerHTML = `<span class="b-icon">✓</span><div><b>Momentum aktual aktif.</b> ${fmtInt(actual)} dari ${fmtInt(meta.trackedCount)} produk di Radar 100 punya minimal dua titik snapshot yang bisa dibandingkan; sisanya masih memakai proxy kecepatan jual.</div><button type="button" class="b-action" data-goto="sinkron">Kelola data</button>`;
+      el.innerHTML = `<span class="b-icon">✓</span><div><b>Momentum aktual aktif.</b> ${fmtInt(actual)} dari ${fmtInt(meta.trackedCount)} produk di radar punya minimal dua titik snapshot yang bisa dibandingkan; sisanya masih memakai proxy kecepatan jual.</div><button type="button" class="b-action" data-goto="sinkron">Kelola data</button>`;
     } else {
       el.innerHTML = `<span class="b-icon">✓</span><div><b>${fmtInt(n)} snapshot tersimpan.</b> Belum ada perubahan <code>sold</code> yang cukup untuk dibandingkan antar-snapshot, jadi momentum masih dihitung sebagai proxy. Beri jeda beberapa jam agar dashboard Shopee memperbarui angka penjualan, lalu sinkronkan lagi.</div><button type="button" class="b-action" data-goto="sinkron">Kelola data</button>`;
     }

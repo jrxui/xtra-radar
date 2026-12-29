@@ -106,7 +106,7 @@
   function handleDownloadImages(btn, box) {
     return handleZipDownload(
       btn, box, '/api/images/download', {}, 'xtra-radar-gambar',
-      'Mengunduh gambar dari CDN & mengemas ZIP (100 produk, ±1–2 menit). Jangan tutup halaman ini.',
+      'Mengunduh gambar dari CDN & mengemas ZIP (hingga 1000 gambar — bisa memakan waktu ±10–20 menit). Jangan tutup halaman ini.',
       'Selesai: {name} ({mb} MB), termasuk MANIFEST.txt berisi status tiap gambar.'
     );
   }
@@ -454,7 +454,7 @@
         toast('Gagal menambah produk manual.', { error: true });
       } else {
         setBox(box, 'ok', r.eligible
-          ? `Produk "${esc(r.name || '')}" ${r.updated ? 'diperbarui' : 'ditambahkan'} dan layak dinilai radar — tabel Radar 100 sudah diperbarui.`
+          ? `Produk "${esc(r.name || '')}" ${r.updated ? 'diperbarui' : 'ditambahkan'} dan layak dinilai radar — tabel Radar sudah diperbarui.`
           : `Produk "${esc(r.name || '')}" ${r.updated ? 'diperbarui' : 'ditambahkan'}, tapi belum layak dinilai: ${r.pendingCommission ? 'isi komisi % pada daftar di bawah' : 'cek harga/stok'}.`);
         toast('Produk manual ditambahkan.');
       }

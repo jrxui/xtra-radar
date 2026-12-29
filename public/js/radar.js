@@ -1,4 +1,4 @@
-/* XtraRadar — Radar 100: filter, sort, tabel, pagination, ekspor CSV */
+/* XtraRadar — Radar 1000: filter, sort, tabel, pagination, ekspor CSV */
 (() => {
   'use strict';
 
@@ -302,7 +302,7 @@
     const size = $('#pageSize');
     if (size) size.addEventListener('change', () => {
       const n = parseInt(size.value, 10);
-      state.pageSize = [20, 50, 100].includes(n) ? n : 20;
+      state.pageSize = [20, 50, 100, 250, 500, 1000].includes(n) ? n : 20;
       state.page = 1;
       applyFilters();
     });

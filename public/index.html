@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#070d19">
-  <title>XtraRadar — Radar 100 Produk Komisi XTRA</title>
-  <meta name="description" content="Dashboard lokal untuk memantau 100 produk Komisi XTRA Shopee Affiliate yang sedang trending dan berpotensi trending.">
+  <title>XtraRadar — Radar 1000 Produk Komisi XTRA</title>
+  <meta name="description" content="Dashboard lokal untuk memantau 1000 produk Komisi XTRA Shopee Affiliate yang sedang trending dan berpotensi trending.">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/styles.css">
 </head>
@@ -33,7 +33,7 @@
       </a>
 
       <nav class="mainnav" aria-label="Navigasi utama">
-        <button type="button" class="navbtn active" data-tab="radar">Radar 100</button>
+        <button type="button" class="navbtn active" data-tab="radar">Radar 1000</button>
         <button type="button" class="navbtn" data-tab="peluang">Peluang Trending</button>
         <button type="button" class="navbtn" data-tab="wawasan">Wawasan</button>
         <button type="button" class="navbtn" data-tab="konten">Konten</button>
@@ -55,7 +55,7 @@
       <section class="hero">
         <div class="hero-copy">
           <div class="eyebrow"><span class="pulse-dot"></span><span id="heroEyebrow">RADAR KOMISI XTRA</span></div>
-          <h1>100 Produk Komisi XTRA yang <span class="grad">paling panas</span> hari ini</h1>
+          <h1>1000 Produk Komisi XTRA yang <span class="grad">paling panas</span> hari ini</h1>
           <p class="hero-sub" id="heroSub">Menganalisis kandidat Komisi XTRA dari dashboard Shopee Affiliate-mu, lalu memberi skor tren &amp; potensi.</p>
         </div>
         <div class="hero-meta">
@@ -74,12 +74,12 @@
       <div id="confidenceBanner" class="banner hidden" role="status"></div>
 
       <!-- ============ TAB: RADAR 100 ============ -->
-      <section class="tab-view" id="view-radar" aria-label="Tabel Radar 100">
+      <section class="tab-view" id="view-radar" aria-label="Tabel Radar 1000">
         <div class="panel">
           <div class="panel-head">
             <div>
-              <h2>Tabel Radar 100</h2>
-              <p id="tableSub" class="panel-sub">100 produk teratas berdasarkan Skor Radar.</p>
+              <h2>Tabel Radar 1000</h2>
+              <p id="tableSub" class="panel-sub">1000 produk teratas berdasarkan Skor Radar.</p>
             </div>
             <div class="panel-head-side">
               <span class="small-note" id="radarSortNote">Urut: Skor Radar</span>
@@ -107,7 +107,7 @@
               <option value="newest">Listing terbaru</option>
             </select>
             <button type="button" class="btn btn-ghost btn-sm" id="btnResetFilter">Atur ulang filter</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="btnDownloadImagesRadar" title="Unduh gambar 100 produk Radar sebagai ZIP">Gambar (ZIP)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btnDownloadImagesRadar" title="Unduh gambar produk Radar (hingga 1000) sebagai ZIP">Gambar (ZIP)</button>
           </div>
 
           <div class="chip-row" id="quickChips" role="group" aria-label="Filter label"></div>
@@ -143,6 +143,9 @@
                   <option value="20">20</option>
                   <option value="50">50</option>
                   <option value="100">100</option>
+                  <option value="250">250</option>
+                  <option value="500">500</option>
+                  <option value="1000">1000</option>
                 </select>
               </label>
               <button type="button" class="pager-btn" id="prevPage" aria-label="Halaman sebelumnya">‹</button>
@@ -173,7 +176,7 @@
                 <div>
                   <span class="badge badge-utama">Disarankan · Rp0</span>
                   <h2>Cara 1 — Sinkron dari dashboard Komisi XTRA</h2>
-                  <p class="panel-sub">Menarik hingga 1000 kandidat langsung dari tab <strong>Komisi XTRA</strong> di dashboard Shopee Affiliate-mu, memakai sesi login yang sudah ada.</p>
+                  <p class="panel-sub">Menarik hingga 10.000 kandidat langsung dari tab <strong>Komisi XTRA</strong> di dashboard Shopee Affiliate-mu, memakai sesi login yang sudah ada.</p>
                 </div>
               </div>
               <ol class="steps">
@@ -187,7 +190,7 @@
                 </li>
                 <li>
                   <span class="step-n">3</span>
-                  <div>Salin skrip di bawah, tempel ke Console, tekan <kbd>Enter</kbd>. Proses berjalan ±1,5–2 menit untuk hingga 20 halaman (jeda acak ±3 detik agar aman).</div>
+                  <div>Salin skrip di bawah, tempel ke Console, tekan <kbd>Enter</kbd>. Proses berjalan hingga ±15 menit untuk 200 halaman / 10.000 kandidat (jeda acak ±3 detik agar aman); berhenti lebih awal bila produk di akunmu lebih sedikit.</div>
                 </li>
                 <li>
                   <span class="step-n">4</span>
@@ -284,7 +287,7 @@
                 </label>
                 <label class="api-field api-field-sm">
                   <span>Maks produk</span>
-                  <input type="number" id="openApiMaxProducts" class="api-input" value="1000" min="1" max="1000" step="1">
+                  <input type="number" id="openApiMaxProducts" class="api-input" value="10000" min="1" max="10000" step="1">
                 </label>
               </div>
               <div class="btn-row">
@@ -377,7 +380,7 @@
             <div class="panel-head">
               <div>
                 <h2>Gambar katalog produk</h2>
-                <p class="panel-sub">Unduh gambar 100 produk Radar (URL dari data katalog) sebagai satu ZIP + <code>MANIFEST.txt</code>. Sumber: CDN Shopee — butuh internet.</p>
+                <p class="panel-sub">Unduh gambar produk Radar (URL dari data katalog, hingga 1000) sebagai satu ZIP + <code>MANIFEST.txt</code>. Sumber: CDN Shopee — butuh internet.</p>
               </div>
             </div>
             <div class="btn-row">
