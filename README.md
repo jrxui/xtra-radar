@@ -90,7 +90,7 @@ Catatan:
 
 Produk di luar daftar penawaran akunmu (mis. menemukan link produk dari tempat lain dan ingin memantaunya) bisa ditambahkan manual lewat panel **Sinkron & Metode → Produk manual via link**:
 
-1. **Skrip grab produk** (pasif): buka halaman produk → jalankan skrip di Console → data produk yang sudah dimuat halaman (nama, harga, terjual, rating, gambar) otomatis dikirim sebagai produk manual. **Nol request tambahan** ke Shopee. Link pendek `s.shopee.co.id/…` harus dibuka dulu sampai redirect ke URL akhir.
+1. **Skrip grab produk** (pasif, v1.1): buka halaman produk → jalankan skrip di Console → data produk (nama, harga, terjual, rating, gambar) otomatis dikirim sebagai produk manual. **Nol request tambahan** ke Shopee. Skrip memakai tiga strategi berurutan: state halaman (`__INIT_STATE__` dkk) → enumerasi variabel `window` → **fallback DOM** (`document.title`, teks harga "Rp…", "… terjual", rating, gambar CDN) sehingga tetap bekerja saat struktur internal Shopee berubah. Hasil dari fallback DOM bersifat heuristik — verifikasi harga/terjual sebelum promosi. Jika semua strategi gagal, skrip mencetak **blok DIAGNOSTIK** (global window, penanda `item_id`, teks harga) — kirim blok itu untuk perbaikan. Link pendek `s.shopee.co.id/…` harus dibuka dulu sampai redirect ke URL akhir.
 2. **Form manual**: tempel link (pola `/product/shopId/itemId` atau `…-i.shopId.itemId`; link pendek tidak bisa diurai tanpa request ke Shopee), nama, harga, komisi, serta terjual/rating opsional.
 3. **Komisi wajib untuk eligibility radar** — skrip grab tidak menyertakan komisi (tidak ada di halaman); isi dari dashboard **Penawaran Produk** / kalkulator afiliasi. Produk dengan komisi 0% atau harga 0 tersimpan sebagai "menunggu komisi" dan tidak ikut diperingkat.
 

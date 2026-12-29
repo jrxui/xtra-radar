@@ -1,25 +1,33 @@
 /**
  * XtraRadar — Grab Produk (pasif)
- * Versi: product-grab-1.0
+ * Versi: product-grab-1.1
  *
  * Dijalankan di Console halaman produk Shopee yang SEDANG Anda kunjungi.
- * Skrip membaca data produk yang sudah dimuat halaman (state awal / DOM) —
- * NOL request tambahan ke Shopee — lalu mengirimkannya ke XtraRadar sebagai
- * produk manual. Tarif komisi TIDAK ikut (tidak tersedia di halaman);
- * isi lewat panel "Tambah Produk Manual" di aplikasi.
+ * NOL request tambahan ke Shopee — hanya membaca halaman yang sudah dimuat.
+ *
+ * Tiga strategi berturut-turut (berhenti begitu data ditemukan):
+ *   A. State awal halaman yang dikenal (window.__INIT_STATE__ dkk).
+ *   B. Enumerasi variabel window lain yang memuat penanda item.
+ *   C. Fallback DOM: document.title, teks harga "Rp…", "… terjual", rating,
+ *      dan <img> CDN yang sudah ter-render (tahan terhadap perubahan state).
+ * Jika semuanya gagal, skrip mencetak blok DIAGNOSTIK — salin & kirimkan
+ * untuk perbaikan.
+ *
+ * Tarif komisi tidak tersedia di halaman — isi di aplikasi
+ * (Sinkron & Metode → Produk manual via link).
  *
  * CARA PAKAI
- * 1. Buka halaman produk (link pendek: buka dulu sampai redirect ke URL akhir).
+ * 1. Buka halaman produk (link pendek: buka dulu sampai redirect).
  * 2. F12 → Console → tempel skrip ini → Enter.
- * 3. Lihat Console: data apa yang ditemukan; lalu buka aplikasi XtraRadar
- *    (Sinkron & Metode → Produk manual via link) untuk melengkapi komisi.
+ * 3. Lihat Console: sumber data & hasilnya; lengkapi komisi di aplikasi.
  */
 (async () => {
   'use strict';
 
-  const APP_URL = '__XTRA_APP_URL__';
-  const VERSION = 'product-grab-1.0';
-  const MAX_STATE = 4000000; // 4 MB per state yang dipindai
+  const RAW_APP_URL = '__XTRA_APP_URL__';
+  const APP_URL = /^https?:\/\//i.test(RAW_APP_URL) ? RAW_APP_URL : 'http://localhost:8787';
+  const VERSION = 'product-grab-1.1';
+  const MAX_STR = 30000000; // 30 MB — batas state yang masih di-parse
   const log = (...a) => console.log('%c[XtraRadar Grab]', 'color:#f59e0b;font-weight:700', ...a);
   const warn = (...a) => console.warn('[XtraRadar Grab]', ...a);
 
@@ -28,7 +36,9 @@
     return;
   }
 
-  let found = null;
+  let found = null;      // match penuh (id + nama + harga)
+  let foundLoose = null; // match id + nama tanpa harga
+  let strategyUsed = null;
 
   /* ------------------------- util ------------------------- */
   function toNum(v) {
@@ -65,21 +75,30 @@
     return Math.round(n);
   }
 
-  function pick(obj, re) {
-    for (const k of Object.keys(obj)) {
-      if (re.test(k)) return obj[k];
-    }
-    return undefined;
+  function parseSoldText(txt) {
+    if (!txt) return null;
+    const m = String(txt).match(/([\d.,]+)\s*(rb|jt|m)?/i);
+    if (!m) return null;
+    let n = toNum(m[1]);
+    if (n == null) return null;
+    const unit = (m[2] || '').toLowerCase();
+    if (unit === 'rb') n *= 1e3;
+    else if (unit === 'jt' || unit === 'm') n *= 1e6;
+    return Math.max(0, Math.round(n));
   }
 
-  /* ------------------------- pemindai state ------------------------- */
-  function looksLikeItem(o) {
-    if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
-    const keys = Object.keys(o);
-    const hasId = keys.some((k) => /^(item_id|itemid)$/i.test(k));
-    const hasName = keys.some((k) => /^(name|title)$/i.test(k) && typeof o[k] === 'string' && o[k].trim().length > 5);
-    const hasPrice = keys.some((k) => /^(price|price_min|pricemin)$/i.test(k));
-    return hasId && hasName && hasPrice;
+  function cleanTitle(t) {
+    let s = String(t || '').trim();
+    // Buang sufiks "| Shopee Indonesia" / "- Shopee.co.id" dsb.
+    s = s.replace(/\s*[|\-–—]\s*Shopee[\s\S]*$/i, '');
+    // Buang segmen yang isinya hanya kata marketing ("Promo | Jual X" → "Jual X").
+    const parts = s.split('|').map((x) => x.trim())
+      .filter((x) => x && !/^(jual|promo|gratis ongkir|cod|termurah|terlaris|ready stock)$/i.test(x));
+    s = parts.join(' | ');
+    // Buang prefiks kata di awal ("Jual X" → "X").
+    s = s.replace(/^(jual|promo)\s+/i, '');
+    s = s.replace(/^【[^】]*】\s*/, '').replace(/^\[[^\]]*\]\s*/, '');
+    return s.replace(/\s+/g, ' ').trim();
   }
 
   function normalizeImageUrl(v) {
@@ -95,6 +114,24 @@
     return `https://down-aka-id.img.susercontent.com/${s.replace(/\.(webp|jpe?g|png)$/i, '')}.webp`;
   }
 
+  function pick(obj, re) {
+    for (const k of Object.keys(obj)) {
+      if (re.test(k)) return obj[k];
+    }
+    return undefined;
+  }
+
+  /* ------------------------- pemindai state (strategi A & B) ------------------------- */
+  function looksLikeItem(o) {
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return false;
+    const keys = Object.keys(o);
+    const hasId = keys.some((k) => /^(item_id|itemid)$/i.test(k));
+    if (!hasId) return false;
+    const hasName = keys.some((k) => /^(name|title)$/i.test(k) && typeof o[k] === 'string' && o[k].trim().length > 5);
+    const hasPrice = keys.some((k) => /^(price|price_min|pricemin)$/i.test(k));
+    return hasName || hasPrice;
+  }
+
   function mapItem(o) {
     const id = String(pick(o, /^(item_id|itemid)$/i) || '').trim();
     const name = String(pick(o, /^(name|title)$/i) || '').replace(/\s+/g, ' ').trim();
@@ -106,7 +143,6 @@
     const historicalSold = toNum(pick(o, /^(historical_sold|historicalsold)$/i));
     const rating = toNum(pick(o, /^(rating_star|item_rating_star|rating)$/i));
     const ratingCount = toNum(pick(o, /^(rating_count|item_rating_count)$/i));
-    const reviewCount = toNum(pick(o, /^(cmt_count|comment_count)$/i));
     const ctime = toNum(pick(o, /^(ctime|create_time)$/i));
     const catid = pick(o, /^catid$/i);
     const shopName = String(pick(o, /^(shop_name|shopname)$/i) || '').trim() || null;
@@ -119,7 +155,6 @@
       historicalSold: historicalSold != null ? Math.max(0, Math.round(historicalSold)) : null,
       ratingStar: rating != null ? Math.max(0, Math.min(5, rating)) : null,
       ratingCount: ratingCount != null ? Math.max(0, Math.round(ratingCount)) : null,
-      reviewCount: reviewCount != null ? Math.max(0, Math.round(reviewCount)) : null,
       ctime: ctime != null ? Math.round(ctime) : null,
       catid: catid != null && catid !== '' ? String(catid) : null,
       shopName,
@@ -127,72 +162,206 @@
     };
   }
 
+  function considerItem(o) {
+    const mapped = mapItem(o);
+    if (!mapped) return;
+    if (mapped.price != null) {
+      if (!found) found = mapped;
+    } else if (!foundLoose) {
+      foundLoose = mapped;
+    }
+  }
+
   function scan(obj, depth) {
-    if (found || depth > 16 || obj == null) return;
+    if (found || depth > 18 || obj == null) return;
     if (Array.isArray(obj)) {
       for (const v of obj) scan(v, depth + 1);
       return;
     }
     if (typeof obj !== 'object') return;
-    if (looksLikeItem(obj)) {
-      const mapped = mapItem(obj);
-      if (mapped) { found = mapped; return; }
-    }
+    if (looksLikeItem(obj)) considerItem(obj);
+    if (found) return;
     for (const k of Object.keys(obj)) scan(obj[k], depth + 1);
   }
 
-  function scanState(st) {
+  function scanValue(v) {
     try {
-      if (typeof st === 'string') {
-        if (st && st.length < MAX_STATE) scan(JSON.parse(st), 0);
-      } else if (st != null) {
-        scan(st, 0);
+      if (typeof v === 'string') {
+        if (!v || v.length > MAX_STR) return;
+        if (!/item_id|itemid/i.test(v)) return;
+        let data = JSON.parse(v);
+        // State kadang ter-encode ganda (string berisi JSON).
+        if (typeof data === 'string' && /item_id|itemid/i.test(data)) {
+          try { data = JSON.parse(data); } catch (_) { /* biarkan */ }
+        }
+        scan(data, 0);
+      } else if (v && typeof v === 'object') {
+        scan(v, 0);
       }
-    } catch (_) { /* sumber tidak terbaca — lanjut ke sumber berikutnya */ }
+    } catch (_) { /* nilai tidak terbaca — lanjut */ }
   }
 
-  /* 1) State awal halaman (sumber utama data PDP). */
-  scanState(window.__INIT_STATE__);
+  /* Strategi A — global state yang dikenal */
+  const KNOWN_STATE = ['__INIT_STATE__', '__pdp_initial_state__', '__pdpInitialState__', 'pdpInitialProps', '__RENDER_DATA__', '__NEXT_DATA__', '__remixContext'];
+  for (const key of KNOWN_STATE) {
+    try {
+      if (window[key] != null) {
+        scanValue(window[key]);
+        if (found || foundLoose) { strategyUsed = `state halaman (window.${key})`; break; }
+      }
+    } catch (_) { /* abaikan */ }
+  }
 
-  /* 2) Global lain yang mungkin dipakai build saat ini (best-effort). */
-  if (!found) {
-    for (const key of ['__pdp_initial_state__', '__pdpInitialState__', 'pdpInitialProps', '__RENDER_DATA__']) {
-      try {
-        const st = window[key];
-        if (st == null) continue;
-        scanState(st);
-        if (found) break;
-      } catch (_) { /* abaikan */ }
+  /* Strategi B — enumerasi window untuk penanda item */
+  if (!found && !foundLoose) {
+    const SKIP = new Set(['window', 'self', 'parent', 'top', 'document', 'location', 'history', 'navigator', 'frames', 'closed', 'opener', 'external', 'speechSynthesis', 'caches', 'localStorage', 'sessionStorage', 'indexedDB']);
+    let keys = [];
+    try { keys = Object.getOwnPropertyNames(window); } catch (_) { keys = []; }
+    for (const k of keys) {
+      if (found || foundLoose) break;
+      if (SKIP.has(k)) continue;
+      let v;
+      try { v = window[k]; } catch (_) { continue; }
+      if (v == null) continue;
+      if (typeof v === 'string') {
+        scanValue(v);
+        if (found || foundLoose) { strategyUsed = `window.${k} (string state)`; }
+      } else if (typeof v === 'object') {
+        try { if (v instanceof Node) continue; } catch (_) { /* abaikan */ }
+        try { scan(v, 0); } catch (_) { continue; }
+        if (found || foundLoose) { strategyUsed = `window.${k}`; }
+      }
     }
   }
 
-  if (!found) {
-    warn('Data produk tidak ditemukan di state halaman — struktur Shopee mungkin berubah.');
-    log('Alternatif: isi manual lewat aplikasi → Sinkron & Metode → Produk manual via link (link + nama + harga + komisi).');
+  /* ------------------------- strategi C — fallback DOM ------------------------- */
+  function domScan() {
+    const dom = {};
+    try {
+      const title = cleanTitle(document.title);
+      if (title && title.length > 5) dom.name = title.slice(0, 300);
+
+      const m = location.pathname.match(/\/product\/(\d+)\/(\d+)/) || location.href.match(/-i\.(\d+)\.(\d+)/);
+      if (m) { dom.shopId = m[1]; dom.itemId = m[2]; }
+
+      // Harga: elemen daun dengan teks "Rp…" (harga produk biasanya di awal DOM).
+      const prices = [];
+      try {
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT, null);
+        let n;
+        let seen = 0;
+        while ((n = walker.nextNode()) && seen < 8000) {
+          seen += 1;
+          if (n.childElementCount) continue;
+          const txt = (n.textContent || '').trim();
+          if (/^Rp\s?[\d.,]+$/.test(txt) && txt.length <= 24) {
+            prices.push(txt);
+            if (prices.length >= 6) break;
+          }
+        }
+      } catch (_) { /* abaikan */ }
+      const priceNums = prices.map(normPrice).filter((x) => x != null);
+      const valid = priceNums.find((x) => x >= 500);
+      if (valid != null) dom.price = valid;
+      else if (priceNums.length) dom.price = priceNums[0];
+
+      // Terjual & rating dari teks halaman.
+      let bodyTxt = '';
+      try { bodyTxt = String((document.body && document.body.innerText) || '').slice(0, 300000); } catch (_) { bodyTxt = ''; }
+      if (bodyTxt) {
+        const soldM = bodyTxt.match(/([\d.,]+\s?(?:rb|jt|m)?\s*\+?\s*terjual)/i) || bodyTxt.match(/terjual\s+([\d.,]+\s?(?:rb|jt|m)?\+?)/i);
+        if (soldM) {
+          const s = parseSoldText(soldM[1]);
+          if (s != null) dom.sold = s;
+        }
+        const ratingM = bodyTxt.match(/\b([0-5][.,]\d)\s*\/\s*5\b/);
+        if (ratingM) dom.ratingStar = Math.max(0, Math.min(5, toNum(ratingM[1])));
+      }
+
+      // Gambar CDN yang sudah ter-render di galeri/halaman.
+      const imgs = [];
+      try {
+        document.querySelectorAll('img').forEach((im) => {
+          const s = im.currentSrc || im.src || im.getAttribute('data-src') || '';
+          if (/susercontent/i.test(s) && imgs.length < 60 && !imgs.includes(s)) imgs.push(s);
+        });
+      } catch (_) { /* abaikan */ }
+      if (imgs.length) dom.imageUrl = normalizeImageUrl(imgs[0]);
+    } catch (_) { /* DOM tidak terbaca */ }
+    return (dom.name || dom.price != null || dom.itemId) ? dom : null;
+  }
+
+  const dom = domScan();
+  const base = found || foundLoose;
+
+  /* ------------------------- rangkum hasil ------------------------- */
+  let out = null;
+  if (base || dom) {
+    out = { url: location.href, source: base ? 'state halaman' : 'DOM (fallback)' };
+    const fill = (key, val) => {
+      if (val === undefined || val === null || val === '') return;
+      if (out[key] === undefined || out[key] === null || out[key] === '') out[key] = val;
+    };
+    if (base) {
+      fill('itemId', base.itemId);
+      fill('shopId', base.shopId);
+      fill('name', base.name);
+      fill('price', base.price);
+      fill('sold', base.sold);
+      fill('historicalSold', base.historicalSold);
+      fill('ratingStar', base.ratingStar);
+      fill('imageUrl', base.imageUrl);
+      fill('shopName', base.shopName);
+      fill('ctime', base.ctime);
+      fill('catid', base.catid);
+    }
+    if (dom) {
+      fill('itemId', dom.itemId);
+      fill('shopId', dom.shopId);
+      fill('name', dom.name);
+      fill('price', dom.price);
+      fill('sold', dom.sold);
+      fill('ratingStar', dom.ratingStar);
+      fill('imageUrl', dom.imageUrl);
+    }
+    strategyUsed = strategyUsed || out.source;
+  }
+
+  if (!out) {
+    warn('Data produk tidak ditemukan lewat strategi mana pun (state → window → DOM).');
+    const diag = [];
+    try {
+      const keys = Object.getOwnPropertyNames(window).filter((k) => /state|pdp|init|render|item|data/i.test(k));
+      diag.push('1) Global window mirip state (' + keys.length + '): ' + (keys.slice(0, 30).join(', ') || '—'));
+    } catch (e) { diag.push('1) gagal enumerasi window: ' + e.message); }
+    try {
+      const html = document.documentElement.innerHTML || '';
+      diag.push('2) innerHTML ' + html.length + ' karakter | penanda "item_id": ' + (html.includes('item_id') ? 'ADA' : 'tidak') + ' | "itemid": ' + (html.includes('itemid') ? 'ADA' : 'tidak'));
+    } catch (e) { diag.push('2) gagal baca innerHTML: ' + e.message); }
+    try {
+      const txt = String((document.body && document.body.innerText) || '').slice(0, 500000);
+      diag.push('3) innerText ' + txt.length + ' karakter | "terjual": ' + (txt.includes('terjual') ? 'ADA' : 'tidak') + ' | "Rp": ' + (/Rp/.test(txt) ? 'ADA' : 'tidak'));
+      const hits = txt.match(/Rp\s?[\d.,]+/g);
+      diag.push('4) contoh teks harga: ' + (hits && hits.length ? hits.slice(0, 6).join(', ') : 'tidak ada'));
+    } catch (e) { diag.push('3-4) gagal baca teks: ' + e.message); }
+    try {
+      diag.push('5) document.title: ' + String(document.title || '(kosong)'));
+    } catch (_) { /* abaikan */ }
+    console.log('%c=== DIAGNOSTIK XtraRadar Grab ' + VERSION + ' ===', 'color:#f59e0b;font-weight:800');
+    console.log(diag.join('\n'));
+    log('Salin BLOK DIAGNOSTIK di atas (klik kanan pesan → Copy message) dan kirim untuk perbaikan skrip.');
+    log('Sementara itu: tambah via form manual → Sinkron & Metode → Produk manual via link (link + nama + harga + komisi).');
     return;
   }
 
-  const out = {
-    url: location.href,
-    itemId: found.itemId,
-    shopId: found.shopId,
-    name: found.name,
-    price: found.price,
-    sold: found.sold,
-    historicalSold: found.historicalSold,
-    ratingStar: found.ratingStar,
-    imageUrl: found.imageUrl,
-    shopName: found.shopName,
-    ctime: found.ctime,
-    catid: found.catid
-  };
-
-  log('Data produk ditemukan:', out.name, '— itemId', out.itemId, out.price != null ? `— harga Rp${out.price.toLocaleString('id-ID')}` : '— harga tidak terbaca');
-  log('Tarif komisi tidak ikut dikirim (tidak ada di halaman). Isi di aplikasi: Sinkron & Metode → Produk manual via link.');
+  log(`Sumber data: ${strategyUsed} — ${out.name || '(tanpa nama)'}${out.itemId ? ` [itemId ${out.itemId}]` : ''}${out.price != null ? ` — harga Rp${out.price.toLocaleString('id-ID')}` : ' — harga tidak terbaca'}${out.sold != null ? ` — terjual ${out.sold}` : ''}`);
+  if (!out.itemId) warn('itemId tidak terbaca — produk disimpan dengan id sintetis/nama. Bila URL halaman berpola /product/…/… atau …-i.shop.item, biasanya tetap terdeteksi server.');
+  if (out.source === 'DOM (fallback)') warn('Data diambil dari DOM (judul/teks halaman) — verifikasi harga & angka terjual sebelum dipromosikan.');
+  log('Komisi tidak ikut dikirim (tidak ada di halaman) — isi di aplikasi: Sinkron & Metode → Produk manual via link.');
 
   const appReady = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(APP_URL);
   if (!appReady) {
-    warn('URL aplikasi XtraRadar belum terbaca — jalankan aplikasi (start.bat) dulu, lalu ulangi skrip ini.');
+    warn('URL aplikasi XtraRadar tidak valid — jalankan aplikasi (start.bat) lalu ulangi.');
     return;
   }
 
@@ -216,6 +385,7 @@
       warn('XtraRadar menolak data:', (j && ((j.errors && j.errors.join('; ')) || j.message)) || ('HTTP ' + res.status));
     }
   } catch (e) {
-    warn('Gagal mengirim ke XtraRadar (aplikasi belum jalan / terblokor):', (e && e.message) || e);
+    warn('Gagal mengirim ke XtraRadar (aplikasi belum jalan / terblokir):', (e && e.message) || e);
+    log('Data ditemukan tapi belum terkirim. Jalankan aplikasi (start.bat), lalu ulangi skrip ini.');
   }
 })();
