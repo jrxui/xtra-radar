@@ -86,11 +86,23 @@ Catatan:
 - Batas laju ±2.000 request/jam; HTTP 429/5xx otomatis dicoba ulang dengan backoff, dan jeda 400 ms antar halaman.
 - Menguji klien Open API secara offline tanpa kredensial: `node scripts/check-openapi.js` (ikut berjalan saat `npm run check`).
 
+### Produk manual via link (`manual-product`)
+
+Produk di luar daftar penawaran akunmu (mis. menemukan link produk dari tempat lain dan ingin memantaunya) bisa ditambahkan manual lewat panel **Sinkron & Metode → Produk manual via link**:
+
+1. **Skrip grab produk** (pasif): buka halaman produk → jalankan skrip di Console → data produk yang sudah dimuat halaman (nama, harga, terjual, rating, gambar) otomatis dikirim sebagai produk manual. **Nol request tambahan** ke Shopee. Link pendek `s.shopee.co.id/…` harus dibuka dulu sampai redirect ke URL akhir.
+2. **Form manual**: tempel link (pola `/product/shopId/itemId` atau `…-i.shopId.itemId`; link pendek tidak bisa diurai tanpa request ke Shopee), nama, harga, komisi, serta terjual/rating opsional.
+3. **Komisi wajib untuk eligibility radar** — skrip grab tidak menyertakan komisi (tidak ada di halaman); isi dari dashboard **Penawaran Produk** / kalkulator afiliasi. Produk dengan komisi 0% atau harga 0 tersimpan sebagai "menunggu komisi" dan tidak ikut diperingkat.
+
+**Semantik snapshot:** setiap penambahan/perubahan membuat snapshot baru berlabel **Produk Manual** yang membawa pool snapshot sebelumnya — produk manual langsung tampil di radar. Semua sinkron berikutnya (dashboard/Open API/CSV) **membawa (carryover)** produk manual ke snapshot baru sehingga tidak hilang dari radar. Bila produk manual muncul di data sinkron, **data sinkron yang menang** (`sold` aktual → momentum aktual bisa terukur). Menghapus produk hanya menghapus flag manualnya; snapshot lama tetap sebagai riwayat.
+
+> Validitas data manual adalah tanggung jawab pengguna: cek harga, komisi, dan stok ke dashboard sebelum mempromosikan.
+
 ---
 
 ## 4. Cara skor dihitung (skor v1.1)
 
-Semua komponen diubah ke **persentil 0–100** di antara kandidat eligible pada snapshot terbaru, lalu digabung dengan bobot tetap. Persentil = porsi kandidat dengan nilai lebih rendah; nilai terkecil (atau metrik yang seluruhnya nol, mis. `view_count` dari dashboard) bernilai 0 sehingga metrik kosong tidak memberi poin gratis.
+Semua komponen diubah ke **persentil 0–100** di antara kandidat eligible pada snapshot terbaru, lalu digabung dengan bobot tetap. Persentil = porsi kandidat dengan nilai lebih rendah; nilai terkecil (atau metrik yang seluruhnya nol, mis. `view_count` dari dashboard) bernilai 0 sehingga metrik kosong tidak memberi poin gratis. Pool kandidat juga bisa mencakup **produk manual** via link — dinilai dengan rumus yang sama begitu eligibility terpenuhi (harga > 0, komisi > 0%, stok > 0).
 
 | Komponen | Isi | Bobot |
 |---|---|---|
@@ -130,7 +142,7 @@ Produk dengan harga 0, komisi 0%, atau stok 0 dikeluarkan dari peringkat. `sold`
 - **Radar 100** — tabel 100 produk teratas: pencarian, filter kategori, filter label (`Sedang Trending`, `Berpotensi Trending`, `Bertumbuh`, `Stabil`, `Cocok Momen`), 10 opsi urutan, pagination 20/50/100, ekspor CSV sesuai filter aktif.
 - **Peluang Trending** — dua gelombang: kartu *Sedang Trending* (momentum terkuat) dan *Berpotensi Trending* (kandidat berikutnya), plus *Cocok Momen* musiman.
 - **Wawasan** — sebaran kategori, komposisi label, konteks musim & hitung mundur, pemimpin komisi per penjualan, serta batasan data.
-- **Sinkron & Metode** — panduan + skrip collector siap salin, status snapshot, impor JSON/CSV, status Open API (filter keyword/kategori + tes koneksi), bobot skor lengkap.
+- **Sinkron & Metode** — panduan + skrip collector siap salin, status snapshot, impor JSON/CSV, status Open API (filter keyword/kategori + tes koneksi), **produk manual via link** (skrip grab pasif + form + isi komisi + daftar status), bobot skor lengkap.
 - **Konten** — unduh gambar katalog Radar (ZIP + manifest), impor kumpulan ulasan (JSON/CSV), unduh video ulasan bersama `ULASAN.txt`, dan generator caption heuristik 3 gaya + hashtag. Tombol **Gambar (ZIP)** juga tersedia di toolbar Radar 100.
 - **Drawer detail produk** — skor & rinciannya, alasan, risiko, metrik, riwayat `sold` antar-snapshot (grafik), simulator komisi (unit/bulan), link produk/afiliasi + tombol salin.
 
@@ -196,6 +208,10 @@ Server bind ke `127.0.0.1` (hanya komputer ini), default port `8787`.
 | POST | `/api/reviews/delete` | Hapus satu kunci (`{ "key": … }`) atau semua (`{ "all": true }`) |
 | POST | `/api/reviews/videos` | ZIP video ulasan + `ULASAN.txt` + `manifest.json` (`{ key?, maxVideos? }`) |
 | POST | `/api/reviews/captions` | Generator caption heuristik dari ulasan (`{ keys? }`) |
+| GET | `/api/products/manual` | Daftar produk manual + status eligibility |
+| POST | `/api/products/manual` | Tambah/perbarui produk manual (`{ url?, itemId?, name, price?, commissionRate?, sold?, ratingStar?, stock? }` atau `{ products: [...] }`) |
+| POST | `/api/products/manual/delete` | Hapus produk manual (`{ id }` atau `{ all: true }`) |
+| GET | `/api/sync/snippet-grab` | Skrip grab produk pasif (URL aplikasi sudah disuntikkan) |
 | POST | `/api/sync/openapi/test` | Tes koneksi + probing skema Open API (1 produk, tanpa menyimpan snapshot) |
 | POST | `/api/sync/openapi` | Sinkron via Open API (butuh kredensial `.env`; opsional `keyword`, `categoryId`, `maxProducts`) |
 
@@ -215,6 +231,9 @@ Penyimpanan terpisah: `data/reviews.json` (kumpulan ulasan untuk fitur Konten) d
 | Impor JSON ditolak | Pastikan file `xtra-radar-sync-….json` utuh (bukan file lain) dan ukurannya < 15 MB |
 | Impor CSV ditolak | Pastikan baris pertama header dan ada kolom `name`/`nama produk`. Delimiter (koma/titik koma/tab) terdeteksi otomatis; pesan error menyebut penyebabnya (`NO_HEADER`, `NO_ROWS`, `EMPTY`) |
 | Keyword/kategori Open API tidak berpengaruh | API kemungkinan tidak mendukung argumen tersebut — hasil sinkron menyatakan "tidak didukung API — daftar default dipakai" |
+| Produk manual tidak masuk radar | Komisi 0% / harga 0 → status "Menunggu komisi" / "Cek harga/stok"; isi komisi dari daftar (sumber: dashboard Penawaran Produk) |
+| Link pendek ditolak | `s.shopee.co.id/…` tidak bisa diurai tanpa request ke Shopee — buka dulu sampai redirect, lalu pakai URL akhirnya atau skrip grab |
+| Skrip grab tidak menemukan data produk | Struktur halaman Shopee berubah — gunakan form manual; skrip selalu melaporkan apa yang tidak ditemukan |
 | "Belum ada snapshot" / data tidak berubah | Setelah impor langsung pindah ke Radar 100; jika mengirim langsung, klik **Muat ulang tampilan** atau muat ulang halaman |
 | Gambar produk tidak tampil | Beberapa host gambar memblokir hotlink; kartu tetap menampilkan inisial dan seluruh data teks |
 | Unduhan gambar (Konten) gagal sebagian | CDN menolak/kedaluwarsa atau produk tanpa URL gambar — status per gambar ada di `MANIFEST.txt` dalam ZIP; coba lagi atau kurangi cakupan |
@@ -233,7 +252,7 @@ xtra-radar/
 ├─ src/
 │  ├─ categories.js           # Klasifikasi kategori & konteks musim (heuristik)
 │  ├─ scoring.js              # Normalisasi, persentil, skor Tren/Potensi/Radar, label
-│  ├─ store.js                # Baca/tulis store.json, normalisasi produk, ingest
+│  ├─ store.js                # Baca/tulis store.json, normalisasi produk, ingest, produk manual + carryover
 │  ├─ csv.js                  # Parser CSV (delimiter otomatis, header ID/EN, id sintetis)
 │  ├─ zip.js                  # Penulis ZIP minimal (metode store, tanpa dependency)
 │  ├─ reviews.js              # Penyimpanan ulasan (data/reviews.json) + impor JSON/CSV
@@ -241,7 +260,8 @@ xtra-radar/
 │  └─ openapi.js              # Klien Open API + probing skema/argumen + retry + diagnostik
 ├─ collector/
 │  ├─ dashboard-sync.js       # Skrip Console untuk dashboard Komisi XTRA (list_type=7)
-│  └─ product-capture.js      # Skrip Console capture pasif halaman produk (nol request tambahan)
+│  ├─ product-capture.js      # Skrip Console capture pasif halaman produk (ulasan/gambar)
+│  └─ product-grab.js         # Skrip Console grab data produk untuk produk manual (pasif)
 ├─ public/
 │  ├─ index.html              # Kerangka UI
 │  ├─ styles.css              # Tema gelap radar (responsif)
@@ -251,7 +271,8 @@ xtra-radar/
 │  ├─ check.js                # Pemeriksaan cepat scoring + data tersimpan
 │  ├─ check-openapi.js        # Tes offline klien Open API (tanpa kredensial/jaringan)
 │  ├─ check-csv.js            # Tes offline parser CSV
-│  └─ check-content.js        # Tes offline ZIP + caption + impor ulasan
+│  ├─ check-content.js        # Tes offline ZIP + caption + impor ulasan
+│  └─ check-manual.js         # Tes offline produk manual (parse URL, merge, carryover)
 ├─ data/store.json            # Dibuat otomatis saat sinkron/impor
 ├─ data/reviews.json          # Dibuat otomatis saat impor ulasan (Konten)
 ├─ .env.example               # Contoh kredensial Open API (opsional)
@@ -269,3 +290,4 @@ xtra-radar/
 - Dengan 1 snapshot, momentum masih **proxy**; verifikasi selalu dengan minimal 2 snapshot.
 - Aplikasi tidak menguji produk, tidak membuat ulasan palsu, dan tidak memerlukan pembelian/iklan.
 - Caption adalah draf heuristik dari teks ulasan yang kamu impor — sunting sebelum publikasi dan jangan membuat klaim yang tidak didukung ulasan nyata. Unduhan gambar/video tunduk pada batas laju dan ketentuan host masing-masing.
+- Produk manual memakai data yang kamu isi sendiri atau hasil grab halaman yang kamu kunjungi — validitas harga/komisi/stok adalah tanggung jawab pengguna; verifikasi ke dashboard sebelum mempromosikan.

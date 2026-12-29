@@ -16,3 +16,7 @@ templates/contoh-*
 *.zip
 xtra-radar-gambar-*/
 xtra-radar-ulasan-*/
+# Backup capture halaman produk (berisi teks ulasan + URL pelacakan afiliasi) — tetap lokal
+xtra-radar-capture-*.json
+servodio.json
+servodio/

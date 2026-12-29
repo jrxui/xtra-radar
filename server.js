@@ -8,6 +8,7 @@ const ROOT = __dirname;
 const PUBLIC_DIR = path.join(ROOT, 'public');
 const COLLECTOR_FILE = path.join(ROOT, 'collector', 'dashboard-sync.js');
 const PRODUCT_CAPTURE_FILE = path.join(ROOT, 'collector', 'product-capture.js');
+const PRODUCT_GRAB_FILE = path.join(ROOT, 'collector', 'product-grab.js');
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
 
 /* ----------------------------- .env loader ----------------------------- */
@@ -33,7 +34,10 @@ function loadDotEnv(file) {
 }
 loadDotEnv(path.join(ROOT, '.env'));
 
-const { loadStore, ingestPayload, sourceLabelShort } = require('./src/store');
+const {
+  loadStore, ingestPayload, sourceLabelShort,
+  upsertManualProduct, listManualProducts, deleteManualProduct
+} = require('./src/store');
 const { computeDataset } = require('./src/scoring');
 const { fetchProductOffers, testConnection, getCredentials, OpenApiError } = require('./src/openapi');
 const { parseCsvProducts } = require('./src/csv');
@@ -333,6 +337,20 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // HARUS sebelum route /api/products/:id (startsWith) agar tidak tertangkap.
+    if (method === 'GET' && pathname === '/api/products/manual') {
+      const items = listManualProducts(store);
+      return sendJson(res, 200, {
+        ok: true,
+        items,
+        totals: {
+          manual: items.length,
+          eligible: items.filter((p) => p.eligible).length,
+          pendingCommission: items.filter((p) => p.pendingCommission).length
+        }
+      });
+    }
+
     if (method === 'GET' && pathname.startsWith('/api/products/')) {
       const id = decodeURIComponent(pathname.slice('/api/products/'.length));
       const item = dataset.items.find((it) => it.id === id);
@@ -349,6 +367,12 @@ const server = http.createServer(async (req, res) => {
     if (method === 'GET' && pathname === '/api/sync/snippet-product') {
       if (!fs.existsSync(PRODUCT_CAPTURE_FILE)) return sendText(res, 404, 'Skrip capture produk tidak ditemukan.');
       const snippet = fs.readFileSync(PRODUCT_CAPTURE_FILE, 'utf8').replace(/__XTRA_APP_URL__/g, `http://localhost:${PORT}`);
+      return sendText(res, 200, snippet);
+    }
+
+    if (method === 'GET' && pathname === '/api/sync/snippet-grab') {
+      if (!fs.existsSync(PRODUCT_GRAB_FILE)) return sendText(res, 404, 'Skrip grab produk tidak ditemukan.');
+      const snippet = fs.readFileSync(PRODUCT_GRAB_FILE, 'utf8').replace(/__XTRA_APP_URL__/g, `http://localhost:${PORT}`);
       return sendText(res, 200, snippet);
     }
 
@@ -680,6 +704,52 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 404, { ok: false, error: 'NO_REVIEWS', message: 'Tidak ada ulasan untuk kunci yang diminta. Impor ulasan dulu.' });
       }
       return sendJson(res, 200, { ok: true, results, generatedAt: new Date().toISOString() });
+    }
+
+    /* ------------------- Produk manual via link ------------------- */
+    if (method === 'POST' && pathname === '/api/products/manual') {
+      let body;
+      try { body = await readJsonBody(req); }
+      catch (err) { return sendJson(res, 400, { ok: false, error: err.code || 'BAD_REQUEST', message: err.message }); }
+      const list = Array.isArray(body.products) ? body.products : (Array.isArray(body) ? body : [body]);
+      const results = [];
+      const errors = [];
+      let added = 0;
+      let updated = 0;
+      let failed = 0;
+      for (const raw of list.slice(0, 50)) {
+        try {
+          const r = upsertManualProduct(store, raw);
+          results.push({
+            id: r.product.id,
+            name: r.product.name,
+            eligible: r.eligible,
+            pendingCommission: r.pendingCommission,
+            updated: r.updated
+          });
+          if (r.updated) updated += 1;
+          else added += 1;
+        } catch (err) {
+          failed += 1;
+          if (errors.length < 5) errors.push(err.message || String(err));
+        }
+      }
+      dataset = computeNow();
+      return sendJson(res, 200, {
+        ok: failed === 0 && (added + updated) > 0,
+        added, updated, failed,
+        errors,
+        results,
+        items: listManualProducts(store)
+      });
+    }
+
+    if (method === 'POST' && pathname === '/api/products/manual/delete') {
+      let body = {};
+      try { body = await readJsonBody(req); } catch (_) { body = {}; }
+      const result = deleteManualProduct(store, { id: body.id ? String(body.id) : null, all: !!body.all });
+      dataset = computeNow();
+      return sendJson(res, 200, { ok: true, ...result, items: listManualProducts(store) });
     }
 
     if (method === 'POST' && pathname === '/api/sync/openapi/test') {

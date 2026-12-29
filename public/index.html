@@ -297,6 +297,75 @@
                 <strong>Catatan:</strong> <code>productOfferV2</code> tidak menyediakan label Komisi XTRA, angka penjualan 30 hari, atau stok. Gunakan hanya sebagai pembanding. Data Komisi XTRA yang akurat tetap dari sinkronisasi dashboard.
               </div>
             </section>
+
+            <section class="panel" id="manualPanel">
+              <div class="panel-head">
+                <div>
+                  <h2>Produk manual via link</h2>
+                  <p class="panel-sub">Tambah produk di luar daftar penawaran Anda. Data bisa terisi otomatis lewat skrip grab di bawah, atau form manual. <strong>Komisi diisi sendiri</strong> (cek dashboard Penawaran Produk) — tanpa komisi &gt; 0, produk tidak ikut dinilai radar. Produk manual langsung masuk snapshot radar dan ikut terbawa saat sinkron berikutnya.</p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnRefreshManual">Muat ulang</button>
+              </div>
+              <details class="hint-box">
+                <summary><b>Skrip grab produk</b> (pasif — nol request tambahan, klik untuk membuka)</summary>
+                <p>Buka halaman produk di <code>shopee.co.id</code> → jalankan skrip sekali → data produk yang sudah dimuat halaman (nama, harga, terjual, rating, gambar) otomatis dikirim ke XtraRadar sebagai produk manual. <b>Skrip tidak mengunduh apa pun dari Shopee</b> — hanya membaca halaman yang sedang Anda buka.</p>
+                <div class="code-head">
+                  <span>Skrip Console · <code>product-grab.js</code></span>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnCopyGrabSnippet">Salin skrip</button>
+                </div>
+                <pre class="codeblock" tabindex="0" aria-label="Skrip grab produk"><code id="grabSnippetCode">Memuat skrip…</code></pre>
+                <p class="small-note">Link pendek (s.shopee.co.id/…): buka dulu di browser sampai redirect, baru jalankan skrip di halaman akhirnya. Jika struktur halaman Shopee berubah, skrip melaporkan apa yang tidak ditemukan — gunakan form manual di bawah.</p>
+              </details>
+              <div class="api-form" style="margin-top:12px">
+                <label class="api-field" style="flex-basis:100%">
+                  <span>Link produk</span>
+                  <input type="text" id="manualUrl" class="api-input" placeholder="https://shopee.co.id/product/123456/789012 — atau pola …-i.123456.789012" autocomplete="off">
+                </label>
+                <label class="api-field" style="flex-basis:100%">
+                  <span>Nama</span>
+                  <input type="text" id="manualName" class="api-input" placeholder="Nama produk" autocomplete="off">
+                </label>
+                <label class="api-field">
+                  <span>Harga (Rp)</span>
+                  <input type="number" id="manualPrice" class="api-input" min="0" step="100" placeholder="84900">
+                </label>
+                <label class="api-field">
+                  <span>Komisi (%)</span>
+                  <input type="number" id="manualRate" class="api-input" min="0" max="100" step="0.1" placeholder="0 = menunggu komisi">
+                </label>
+                <label class="api-field">
+                  <span>Terjual (ops.)</span>
+                  <input type="number" id="manualSold" class="api-input" min="0" step="1" placeholder="0">
+                </label>
+                <label class="api-field">
+                  <span>Rating (ops.)</span>
+                  <input type="number" id="manualRating" class="api-input" min="0" max="5" step="0.1" placeholder="0">
+                </label>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="btn btn-ghost" id="btnAddManual">+ Tambah produk</button>
+              </div>
+              <div id="manualResult" class="import-result hidden" role="status"></div>
+              <div class="table-wrap hidden" id="manualListWrap">
+                <table class="radar-table">
+                  <thead>
+                    <tr>
+                      <th class="col-product">Produk</th>
+                      <th>Harga</th>
+                      <th>Komisi</th>
+                      <th>Terjual</th>
+                      <th>Status</th>
+                      <th>Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="manualBody"></tbody>
+                </table>
+              </div>
+              <div class="table-empty hidden" id="manualEmpty">
+                <strong>Belum ada produk manual.</strong>
+                <span>Tambahkan lewat form di atas atau skrip grab di halaman produk.</span>
+              </div>
+            </section>
           </div>
         </div>
       </section>

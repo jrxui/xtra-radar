@@ -6,7 +6,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "check": "node scripts/check.js && node scripts/check-openapi.js && node scripts/check-csv.js && node scripts/check-content.js"
+    "check": "node scripts/check.js && node scripts/check-openapi.js && node scripts/check-csv.js && node scripts/check-content.js && node scripts/check-manual.js"
   },
   "engines": {
     "node": ">=18"

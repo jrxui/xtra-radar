@@ -477,6 +477,8 @@ function sourceLabel(source) {
       return 'Shopee Affiliate Open API (productOfferV2)';
     case 'import-csv':
       return 'Impor file CSV';
+    case 'manual-product':
+      return 'Produk manual (ditambahkan via link)';
     case 'import-file':
       return 'Impor file JSON';
     default:

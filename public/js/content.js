@@ -3,11 +3,13 @@
   'use strict';
 
   const XR = window.XR;
-  const { state, $, esc, attr, fmtInt, fmtFixed, fmtDateTime, toast, copyText, safeUrl } = XR;
+  const { state, $, esc, attr, fmtInt, fmtFixed, fmtRp, fmtDateTime, toast, copyText, safeUrl } = XR;
 
   state.reviews = [];
   state.reviewsTotals = null;
   state.captionResults = [];
+  state.manualProducts = [];
+  state.manualTotals = null;
 
   function stampName(prefix) {
     const d = new Date();
@@ -338,10 +340,181 @@
     }).join('');
   }
 
+  /* ------------------------- skrip grab produk ------------------------- */
+  let grabSnippetState = 'idle';
+  let grabSnippet = '';
+
+  async function loadGrabSnippet(force = false) {
+    const code = $('#grabSnippetCode');
+    if (grabSnippetState === 'loading') return;
+    if (grabSnippetState === 'ready' && grabSnippet && !force) {
+      if (code && code.textContent !== grabSnippet) code.textContent = grabSnippet;
+      return;
+    }
+    grabSnippetState = 'loading';
+    if (code && !grabSnippet) code.textContent = 'Memuat skrip…';
+    try {
+      const res = await fetch('/api/sync/snippet-grab', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      if (!text || !text.trim()) throw new Error('Skrip kosong.');
+      grabSnippet = text;
+      grabSnippetState = 'ready';
+      if (code) code.textContent = text;
+    } catch (err) {
+      grabSnippetState = 'error';
+      if (code) code.textContent = `Gagal memuat skrip grab: ${(err && err.message) || err}`;
+    }
+  }
+
+  /* ------------------------- produk manual ------------------------- */
+  async function loadManual({ quiet = false } = {}) {
+    try {
+      const json = await XR.fetchJson('/api/products/manual');
+      state.manualProducts = Array.isArray(json.items) ? json.items : [];
+      state.manualTotals = json.totals || null;
+    } catch (err) {
+      state.manualProducts = [];
+      state.manualTotals = null;
+      if (!quiet) toast((err && err.message) || 'Gagal memuat produk manual.', { error: true });
+    }
+    XR.renderManual();
+  }
+
+  function renderManual() {
+    const wrap = $('#manualListWrap');
+    const empty = $('#manualEmpty');
+    const body = $('#manualBody');
+    if (!wrap || !body) return;
+    const items = state.manualProducts || [];
+    if (!items.length) {
+      wrap.classList.add('hidden');
+      if (empty) empty.classList.remove('hidden');
+      return;
+    }
+    if (empty) empty.classList.add('hidden');
+    wrap.classList.remove('hidden');
+    body.innerHTML = items.map((p) => {
+      const link = safeUrl(p.productLink);
+      const rateCell = p.pendingCommission
+        ? `<div class="btn-row" style="margin-top:0;gap:6px"><input type="number" class="api-input" id="manRate_${attr(p.id)}" style="width:86px;height:30px" min="0" max="100" step="0.1" placeholder="%" autocomplete="off"><button type="button" class="btn btn-ghost btn-sm" data-man-rate="${attr(p.id)}">Simpan</button></div>`
+        : `${fmtFixed(p.commissionRate, 2)}%`;
+      const status = p.eligible
+        ? '<span class="status-ok">Di radar</span>'
+        : (p.pendingCommission ? '<span class="status-warn">Menunggu komisi</span>' : '<span class="status-warn">Cek harga/stok</span>');
+      return `<tr>
+        <td class="col-product"><b>${esc(p.name)}</b>${link ? ` <a class="small-note" href="${attr(link)}" target="_blank" rel="noopener noreferrer">link ↗</a>` : ''}<br><small class="small-note">${esc(p.id)}</small></td>
+        <td>${p.price > 0 ? esc(fmtRp(p.price)) : '—'}</td>
+        <td>${rateCell}</td>
+        <td>${fmtInt(p.sold)}</td>
+        <td>${status}</td>
+        <td><div class="btn-row" style="margin-top:0"><button type="button" class="btn btn-ghost btn-sm" data-man-del="${attr(p.id)}" title="Hapus produk manual ini">✕</button></div></td>
+      </tr>`;
+    }).join('');
+  }
+
+  function manualField(id) {
+    const el = document.getElementById(id);
+    return el ? String(el.value || '').trim() : '';
+  }
+
+  async function handleAddManual() {
+    const box = $('#manualResult');
+    const url = manualField('manualUrl');
+    const name = manualField('manualName');
+    const price = manualField('manualPrice');
+    const rate = manualField('manualRate');
+    const sold = manualField('manualSold');
+    const rating = manualField('manualRating');
+    if (!url && !name) {
+      toast('Isi link produk atau nama produk dulu.', { error: true });
+      return;
+    }
+    setBox(box, null, 'Menambahkan produk manual…');
+    try {
+      const body = { url, name };
+      if (price !== '') body.price = Number(price);
+      if (rate !== '') body.commissionRate = Number(rate);
+      if (sold !== '') body.sold = Number(sold);
+      if (rating !== '') body.ratingStar = Number(rating);
+      const json = await XR.fetchJson('/api/products/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const r = (json.results && json.results[0]) || {};
+      await loadManual({ quiet: true });
+      try { await XR.reloadData({ quiet: true }); } catch (_) { /* radar tetap; data utama tersimpan */ }
+      ['manualUrl', 'manualName', 'manualPrice', 'manualRate', 'manualSold', 'manualRating'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      if (json.failed) {
+        setBox(box, 'err', `Gagal: ${(json.errors || []).join(' ') || 'kesalahan tidak diketahui'}`);
+        toast('Gagal menambah produk manual.', { error: true });
+      } else {
+        setBox(box, 'ok', r.eligible
+          ? `Produk "${esc(r.name || '')}" ${r.updated ? 'diperbarui' : 'ditambahkan'} dan layak dinilai radar — tabel Radar 100 sudah diperbarui.`
+          : `Produk "${esc(r.name || '')}" ${r.updated ? 'diperbarui' : 'ditambahkan'}, tapi belum layak dinilai: ${r.pendingCommission ? 'isi komisi % pada daftar di bawah' : 'cek harga/stok'}.`);
+        toast('Produk manual ditambahkan.');
+      }
+    } catch (err) {
+      setBox(box, 'err', `Gagal: ${(err && err.message) || err}`);
+      toast('Gagal menambah produk manual.', { error: true });
+    }
+  }
+
+  async function handleManualRateSave(id) {
+    const input = document.getElementById('manRate_' + id);
+    if (!input) return;
+    const v = Number(input.value);
+    if (!Number.isFinite(v) || v < 0 || v > 100) {
+      toast('Komisi harus angka 0–100.', { error: true });
+      return;
+    }
+    const box = $('#manualResult');
+    setBox(box, null, 'Menyimpan komisi…');
+    try {
+      const json = await XR.fetchJson('/api/products/manual', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, commissionRate: v })
+      });
+      const r = (json.results && json.results[0]) || {};
+      await loadManual({ quiet: true });
+      try { await XR.reloadData({ quiet: true }); } catch (_) { /* biarkan */ }
+      setBox(box, 'ok', r.eligible
+        ? `Komisi ${fmtFixed(v, 2)}% tersimpan — produk kini masuk penilaian radar.`
+        : `Komisi ${fmtFixed(v, 2)}% tersimpan — produk belum layak (cek harga/stok).`);
+      toast('Komisi tersimpan.');
+    } catch (err) {
+      setBox(box, 'err', `Gagal: ${(err && err.message) || err}`);
+    }
+  }
+
+  async function handleManualDelete(id) {
+    if (!id) return;
+    if (!window.confirm('Hapus produk manual ini dari radar?\n\nSnapshot lama tetap tersimpan sebagai riwayat, tetapi produk tidak lagi dipantau.')) return;
+    try {
+      await XR.fetchJson('/api/products/manual/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+      await loadManual({ quiet: true });
+      try { await XR.reloadData({ quiet: true }); } catch (_) { /* biarkan */ }
+      toast('Produk manual dihapus.');
+    } catch (err) {
+      toast((err && err.message) || 'Gagal menghapus.', { error: true });
+    }
+  }
+
   /* ------------------------- binding ------------------------- */
   XR.renderKonten = renderKonten;
   XR.loadReviews = loadReviews;
   XR.makeCaptions = makeCaptions;
+  XR.renderManual = renderManual;
+  XR.loadManual = loadManual;
 
   XR.bindContent = function bindContent() {
     const imgBtn = $('#btnDownloadImages');
@@ -410,8 +583,41 @@
       }
     });
 
-    // Delegasi: tombol per-baris tabel ulasan + salin caption/hashtag
+    /* --- produk manual --- */
+    const addManualBtn = $('#btnAddManual');
+    if (addManualBtn) addManualBtn.addEventListener('click', handleAddManual);
+    const refreshManualBtn = $('#btnRefreshManual');
+    if (refreshManualBtn) refreshManualBtn.addEventListener('click', () => loadManual());
+
+    loadGrabSnippet();
+    const copyGrab = $('#btnCopyGrabSnippet');
+    if (copyGrab) copyGrab.addEventListener('click', async () => {
+      if (grabSnippetState !== 'ready' || !grabSnippet) await loadGrabSnippet(true);
+      if (!grabSnippet) {
+        toast('Skrip grab belum termuat. Coba muat ulang tampilan.', { error: true });
+        return;
+      }
+      const ok = await copyText(grabSnippet);
+      if (!ok) {
+        toast('Gagal menyalin otomatis. Pilih teks di kotak skrip lalu salin manual.', { error: true });
+        return;
+      }
+      const orig = copyGrab.textContent;
+      copyGrab.textContent = 'Tersalin ✓';
+      toast('Skrip grab disalin. Jalankan di Console halaman produk Shopee.');
+      setTimeout(() => { if (copyGrab.isConnected) copyGrab.textContent = orig; }, 1800);
+    });
+
+    loadManual();
+
+    // Delegasi: tombol per-baris tabel ulasan + salin caption/hashtag + produk manual
     document.addEventListener('click', async (e) => {
+      const rateBtn = e.target.closest('[data-man-rate]');
+      if (rateBtn) { handleManualRateSave(rateBtn.dataset.manRate); return; }
+
+      const delBtn = e.target.closest('[data-man-del]');
+      if (delBtn) { handleManualDelete(delBtn.dataset.manDel); return; }
+
       const capCopy = e.target.closest('[data-copy-caption]');
       if (capCopy) {
         const parts = String(capCopy.dataset.copyCaption || '').split(':').map(Number);
